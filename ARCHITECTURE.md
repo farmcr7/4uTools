@@ -44,6 +44,21 @@ flowchart LR
 - **Transport adapters:** ADB/Fastboot, MTP, and scrcpy behind interfaces. Adapters return structured results and typed errors, not raw strings as the whole API.
 - **Platform services:** process launch, USB/driver diagnostics, file picker, secure storage, notifications, app packaging, and OS-specific MTP support.
 - **Persistence:** SQLite migrations and settings. Avoid storing raw logs, file contents, or sensitive device data by default.
+- **Localization:** centralized frontend translation resources with English fallback, Arabic RTL support, persisted language choice, locale-aware formatting, and translation completeness checks. Backend errors remain stable language-independent codes and the UI maps them to translated messages.
+
+### Device registry and operation engine
+
+The target Device Registry maintains identities and connection state; a Session Manager keeps separate USB/wireless sessions, capabilities, authorization, active operations, and last communication time. Display names are never unique identities. Backend requests carry an explicit target ID, and ADB calls include explicit serial targeting. Session changes invalidate or interrupt operations that can no longer safely continue.
+
+Substantial work goes through a centralized Operation Engine rather than feature-specific subprocess calls. Its lifecycle is `Created → Validation → Queued → Running → Completed / Failed / Cancelled / Interrupted`. Each operation has an ID, device target, operation type, timestamps, state, progress, result, and safe error. Engine services own resource locks, scheduling, persistence, event delivery, cancellation, and recovery. Retry is operation-specific and conservative; destructive operations are never blindly replayed. A disconnect is reported as interrupted/failed as appropriate, never as success.
+
+The compatibility service separates prediction from observed success. It emits the `Verified`, `Compatible`, `Experimental`, `Unsupported`, or `Unknown` states defined in [SPEC.md](SPEC.md), with evidence/configuration and a user-readable reason.
+
+### Selective backup and tool management
+
+The Backup Manager plans selection, destination, manifest, checksums, validation, and restore conflicts. A backup includes a versioned `manifest.json`, user-selected accessible files, checksums, metadata, and a backup report. Restore previews conflicts and never silently overwrites or deletes. The engine reports a backup as complete only after required checks succeed. Personal file contents remain in the user-selected backup location, not SQLite.
+
+The Tool Manager tracks approved source, version, license, checksum/signature where available, installation state, and integrity. Verify a tool before execution and do not update it while dependent operations are active. This is target architecture; the current app has no manager or integrity verification.
 
 ### Implementation status
 
@@ -79,7 +94,11 @@ Out of scope. Avoid platform assumptions that block future ports, but do not add
 
 ## 7. Interface contracts
 
-Frontend invokes named use cases through versioned typed payloads. Long operations return an operation ID and stream typed events (`started`, `progress`, `warning`, `completed`, `failed`, `cancelled`). UI cannot construct arbitrary executable paths or raw command lines. Errors include stable code, safe message, troubleshooting hint, and optional redacted detail. Capabilities are discovered per device/session rather than inferred only from Android version.
+Frontend invokes named use cases through versioned typed payloads. Every device operation includes an explicit target; the backend does not infer a target from the UI selection. Long operations return an operation ID and stream typed events (`started`, `progress`, `warning`, `completed`, `failed`, `cancelled`, `interrupted`). UI cannot construct arbitrary executable paths or raw command lines. Errors include a stable language-independent code, safe technical details, troubleshooting hint, and optional redacted detail; the frontend maps codes to localized messages. Capabilities are discovered per device/session rather than inferred only from Android version. This is a target contract; current errors remain plain strings.
+
+## 7.1 Localization contract
+
+All user-facing strings live in centralized locale resources, with English as default/fallback and Arabic resources supporting RTL. Persist language selection, format dates/numbers with the chosen locale, and detect missing translations during development/release checks. Components must use direction-aware layouts and avoid hardcoded directional assumptions. Additional languages are resource additions. Current UI strings are hardcoded; localization is not implemented.
 
 ## 8. Licensing and supply chain
 

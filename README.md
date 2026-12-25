@@ -1,10 +1,10 @@
 # 4uTools
 
-4uTools is a Windows-first Android device management suite, with Linux planned as a shared platform. The product is designed around documented Android interfaces, visible permission requirements, and honest capability limits. macOS is out of current scope.
+4uTools is a free and open-source, Windows-first Android device management suite, with Linux planned as a shared platform. The product is designed around documented Android interfaces, visible permission requirements, and honest capability limits. macOS is out of current scope.
 
 ## Project status
 
-Planning is complete. Milestone 1, the device foundation, is in progress. The current application is an initial Tauri/React/Rust shell with manual ADB device discovery and a Device Center UI. MTP transfers, app management, diagnostics, screen integration, packaging, and Linux release support are not implemented yet. See [HANDOFF.md](HANDOFF.md) for the current state and next actions.
+Planning is complete. Milestone 1, the device foundation, is in progress. The current application is an initial Tauri/React/Rust shell with manual ADB device discovery and a Device Center UI. MTP transfers, selective backup/restore, app management, diagnostics, screen integration, localization, packaging, and Linux release support are not implemented yet. See [HANDOFF.md](HANDOFF.md) for the current state and next actions.
 
 ## Product and engineering documents
 

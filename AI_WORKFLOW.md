@@ -25,3 +25,7 @@ The current workspace is not yet initialized as a Git repository. Do not initial
 
 Final reports state what changed, what was preserved, what was actually checked, and what remains open. Do not describe an unrun test/build/CI or an unverified device result as successful.
 
+## Git conventions
+
+Use descriptive commits and keep unrelated work separate. Preferred branch prefixes are `feat/`, `fix/`, `docs/`, and `refactor/`; `main` remains the stable shared branch. Never commit secrets, credentials, personal device data, or sensitive diagnostic exports.
+

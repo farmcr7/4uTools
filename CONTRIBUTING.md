@@ -7,6 +7,7 @@
 ## Development expectations
 
 - Keep UI code separate from device/OS access; use typed application services and transport adapters.
+- Put every user-facing string in centralized localization resources. English is the default, Arabic must support RTL, and new locales must not require component redesign. Keep backend errors language-independent and map stable error codes in the UI.
 - Preserve Windows and Linux compatibility in shared code. Put OS-specific behavior behind explicit platform interfaces.
 - Never silently broaden permissions or add a device-side agent.
 - Do not assume root, unlocked bootloader, or vendor-specific capabilities.

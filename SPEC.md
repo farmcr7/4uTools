@@ -5,7 +5,7 @@
 
 ## 1. Product statement
 
-4uTools is a Windows-first, Linux-planned desktop suite for managing Android devices through documented Android interfaces. It brings device discovery, file transfer, app workflows, diagnostics, screen control, and carefully guided maintenance into one understandable workspace. It is an independent product; 3uTools is a reference for an approachable all-in-one experience, not a technical or brand template. 3uTools currently describes itself as an iPhone/iPad/iPod manager, which makes it an adjacent UX reference rather than an Android competitor ([3uTools](https://www.3u.com/news/articles/2624/how-to-download-install-3utools)).
+4uTools is a free and open-source, Windows-first desktop suite for managing Android devices through documented Android interfaces, with Linux planned as a shared platform. It brings device discovery, file transfer, app workflows, diagnostics, screen control, and carefully guided maintenance into one understandable workspace. It is an independent product; 3uTools is a reference for an approachable all-in-one experience, not a technical or brand template. 3uTools currently describes itself as an iPhone/iPad/iPod manager, which makes it an adjacent UX reference rather than an Android competitor ([3uTools](https://www.3u.com/news/articles/2624/how-to-download-install-3utools)).
 
 The product should be useful for consumers, repair and support technicians, developers, and Android enthusiasts without disguising the permissions or risks behind an action.
 
@@ -30,6 +30,7 @@ English is the default and primary product language. Arabic is the secondary lan
 | Everyday owner | Browse or move photos, videos, documents, and downloads | Guided MTP or ADB file access with clear destination and progress |
 | Support technician | Identify a device, inspect state, capture logs, and demonstrate steps | Device overview, diagnostics, screen mirror/control, exportable support bundle |
 | Developer/power user | Install APKs, inspect packages, use shell/logcat and wireless debugging | Explicit ADB tools, multi-device selection, command output and audit history |
+| Backup-conscious owner | Preserve selected accessible files and restore them safely | Versioned local file backups with manifests, checksums, and explicit restore conflict handling |
 | Rooted-device owner | Perform feasible privileged tasks | Detect root capability; expose only supported actions with per-action confirmation |
 
 ## 4. Capability and permission model
@@ -47,6 +48,12 @@ ADB does not grant unrestricted access to private app data, protected system set
 
 The UI must describe operation limits at the point of use and offer a way to inspect the actual command/transport being used for advanced actions.
 
+### Device sessions and compatibility claims
+
+Multi-device support is foundational. Devices may have independent USB or authenticated wireless sessions. Every operation must identify its device target in the backend request; backend code must not infer the target only from the UI's current selection. Use explicit ADB serial targeting. Conflicting operations on the same device must be serialized or rejected; safe independent work on separate devices may run concurrently. A disconnect or interruption is never a successful completion. Report batch results per device.
+
+Compatibility claims use evidence labels: **Verified** means tested on the stated device/configuration; **Compatible** means expected based on confirmed capabilities but not fully tested; **Experimental** means available with known limitations; **Unsupported** means incompatibility is confirmed; **Unknown** means evidence is insufficient. Never label an untested device Verified. Explain unavailable capabilities when possible.
+
 ## 5. Product modules
 
 ### A. Device Center
@@ -59,7 +66,7 @@ Browse accessible shared storage, transfer files/folders, queue work, preserve n
 
 ### C. App Manager
 
-List installed packages with package name, source/type when inferable, version, and install status. Offer APK install, update, uninstall for removable user apps, and disable/enable where Android permits. Clearly identify system packages and warn that uninstalling updates, disabling packages, or clearing data can break workflows. No third-party app store or APK hosting is part of the initial release.
+List installed packages with package name, source/type when inferable, version, and install status. Offer APK and split-APK installation where supported, update, uninstall for removable user apps, and disable/enable where Android permits. Clearly identify system packages and warn that uninstalling updates, disabling packages, or clearing data can break workflows. No third-party app store or APK hosting is part of the initial release.
 
 ### D. Screen Studio
 
@@ -81,6 +88,14 @@ Clearly separated advanced tools for Fastboot, bootloader state, image inspectio
 
 Capabilities gated on detected/approved root access. Per-command least privilege, preview, clear effect statement, audit event, and rollback path where possible. No root exploit, rooting wizard, or stealth behavior.
 
+### I. Selective Backup & Restore
+
+Back up only user-selected files that are accessible through the supported transport. Use a versioned backup containing `manifest.json`, `files/`, `checksums/`, `metadata/`, and `backup-report.json`. Restore must preview the destination and conflicts; never silently overwrite or delete existing data. Verify checksums where both source and destination can be read. Do not include private app data or imply that a selective file backup is a full-device backup. This module is included in R1 subject to transport support and the release gates below.
+
+### J. Tool Management
+
+Manage approved versions of ADB, Fastboot, scrcpy, and future utilities. Record source, version, license, checksum/signature where available, installation state, and integrity result. Verify tools before execution. Do not update a tool while an operation depends on it. Tool distribution remains subject to provenance and license review.
+
 ## 5.1 Current implementation status
 
 This status describes the repository implementation as of 2026-12-25. It does not change the R1 requirements above.
@@ -92,8 +107,9 @@ This status describes the repository implementation as of 2026-12-25. It does no
 | Device selection | **Partially implemented** | UI selects an entry from the current snapshot; there are no mutating device operations or immutable operation-session binding yet. |
 | ADB tool setup and integrity | **Partially implemented** | ADB is found by environment variable, app-relative path, or PATH. There is no bundled tool, signature/hash verification, manifest, or provenance inventory. |
 | MTP discovery and file transfer | **Planned** | No MTP implementation; MTP-only devices are not shown. |
+| Selective Backup & Restore | **Planned** | User-selected accessible-file backups, versioned manifests/checksums, and safe restore are R1 requirements, but no backup engine exists. |
 | App management, Fastboot maintenance, diagnostics, wireless pairing, scrcpy | **Planned** | No feature implementation beyond roadmap/UI placeholders. |
-| Persistence, update system, packaging, Linux release | **Planned** | No SQLite, updater, installer, or Linux packaging implementation. |
+| Operation Engine, compatibility evidence model, localization, tool manager, persistence, updates, packaging, Linux release | **Planned** | No operation engine, compatibility database, i18n system, tool manager, SQLite, updater, installer, or Linux packaging implementation. |
 | Root operations | **Not supported in current implementation** | Product direction remains no-root-first; future optional rooted operations are outside R1. |
 | Full-device backup, private app data extraction, arbitrary firmware repair | **Not supported as product promises** | Android/OEM limits and risk are described in the capability model; no implementation is planned for universal support. |
 
@@ -101,20 +117,22 @@ The implementation has known reliability and security gaps. `ARCHITECTURE.md`, `
 
 ## 6. First release (R1) scope
 
-**Target:** Windows x64, with Linux builds and shared-architecture support planned from the start. R1 is a dependable everyday and technician suite, not a firmware repair suite.
+**Target:** Windows 10/11 x64, with Linux builds and shared-architecture support planned from the start. R1 is a dependable everyday and technician suite, not a firmware repair suite.
 
 Included:
 
 - Device discovery/state for authorized ADB and MTP where host integration permits.
 - Device Center with multi-device selection and clear access state.
 - File transfer and progress/error queue (MTP first; ADB shared-storage fallback where available).
+- Selective accessible-file backup and safe restore with versioned manifest, checksums, and conflict preview.
 - APK install and package inventory; conservative user-app uninstall.
 - scrcpy launch/configuration for mirroring, input, and recording.
 - Basic diagnostics, log capture, and redacted support bundle export.
 - Guided ADB authorization and Android 11+ wireless pairing.
 - Settings, tool versions, update channel controls, and local troubleshooting logs.
+- English/Arabic localization foundation, language selection with persisted preference, locale-aware formatting, and translation completeness checks.
 
-Explicitly out of R1: universal full-device backup/restore; contacts/SMS/call history management; private app-data export; rooting/unlocking; firmware downloads/flashing; recovery from arbitrary boot failure; vendor cloud integration; app marketplace; remote access relay; macOS. R1 must use signed, traceable dependency packages and publish license/attribution notices.
+Explicitly out of R1: universal full-device backup/restore; contacts/SMS/call history management; private app-data export; rooting/unlocking; firmware downloads/flashing; recovery from arbitrary boot failure; vendor cloud integration; app marketplace; remote access relay; macOS. R1 must use signed, traceable dependency packages and publish license/attribution notices. Selective backup only covers accessible files explicitly selected by the user; it is not a system or private-app-data backup.
 
 ## 7. UX direction
 
@@ -127,10 +145,11 @@ Explicitly out of R1: universal full-device backup/restore; contacts/SMS/call hi
 - Keyboard access, scalable text, high-contrast states, and no color-only status encoding.
 - User data and backups have explicit storage locations; first-run defaults are local and visible.
 - English is the default, Arabic is the secondary language, and layouts must be localization-ready for future languages and right-to-left presentation. This is a product requirement; implementation is not yet localized.
+- All user-facing strings must come from centralized localization resources. Persist the user's selected language, use locale-aware date/number formatting, and detect missing translations. Backend errors use stable language-independent codes; the frontend maps them to localized messages. Current UI strings are hardcoded, so this is not yet implemented.
 
 ## 8. Success measures
 
-R1 quality gates: first authorized device recognized reliably; file transfer completion is verified; multiple-device actions cannot silently target the wrong device; actionable diagnostics for common driver/authorization failures; no destructive command without explicit confirmation; reproducible Windows installer and Linux packaging path; dependency inventory and license notices complete. Product metrics (if telemetry is ever introduced) require a separate privacy decision; initial default is no telemetry.
+R1 quality gates: first authorized device recognized reliably; file transfer and backup completion are verified; restore conflict plans are explicit; multiple-device actions cannot silently target the wrong device; compatibility labels reflect evidence; actionable diagnostics for common driver/authorization failures; no destructive command without explicit confirmation; English/Arabic strings are resource-based with RTL and translation checks; reproducible Windows installer and Linux packaging path; dependency inventory and license notices complete. Product metrics (if telemetry is ever introduced) require a separate privacy decision; initial default is no telemetry.
 
 ## 9. Research basis
 

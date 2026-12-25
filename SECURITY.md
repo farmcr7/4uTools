@@ -10,12 +10,13 @@ Protect host and device data; make device authority visible; prevent accidental 
 
 **Boundaries:** UI webview ↔ Rust IPC; app ↔ subprocesses; host ↔ USB/MTP device; host ↔ ADB network endpoint; app ↔ update/download source; support bundle ↔ user-selected destination.
 
-**Threat actors:** malicious or compromised connected device; malicious USB device; hostile local process manipulating ADB state; malicious APK or firmware image selected by the user; tampered update/dependency; accidental user action; log or backup recipient with unintended access.
+**Threat actors:** malicious or compromised connected device; malicious USB device; hostile local process manipulating ADB state; malicious APK, firmware image, or backup archive selected by the user; tampered update/dependency; accidental user action; log or backup recipient with unintended access.
 
 ## 3. Core controls
 
 - Restrict Tauri IPC to named, typed commands; no general shell or filesystem bridge.
 - Validate all paths and targets; use canonical paths and prevent traversal/symlink surprises in host operations.
+- For backup/restore archives, validate every entry and normalized destination path, reject traversal and unsafe links, verify manifest/checksums, and require an explicit conflict plan before writing.
 - Use direct process argument arrays; never shell-interpolate paths, package names, or device identifiers.
 - Bind each operation to a device session generation and revalidate target before mutation.
 - Gate destructive/high-impact actions behind plain-language impact, exact device, and a deliberate confirmation.
@@ -23,6 +24,7 @@ Protect host and device data; make device authority visible; prevent accidental 
 - Do not auto-enable debugging, accept an ADB prompt, unlock bootloaders, obtain root, install APKs, or flash images.
 - Keep update manifests and releases signed; verify hashes/signatures before execution; pin tool versions and retain provenance.
 - Store only minimal local metadata. Protect secrets with platform facilities if credentials are ever introduced; never log secrets.
+- Never log passwords, pairing codes, file contents, or unnecessary personal/device data.
 - Preview support-bundle contents and provide redaction. Logcat and screenshots may contain messages, tokens, names, and other personal data.
 - Avoid elevated app execution. Linux udev guidance must be narrow and explain the permissions changed.
 
@@ -30,12 +32,14 @@ These are required controls, not a statement that they are all implemented. The 
 
 ## 4. Risk classes
 
-| Class | Example | Required control |
+| Level / class | Example | Required control |
 |---|---|---|
-| Read-only | Device facts, package list | Show target and source; bound output |
-| Reversible | Copy file, install APK | Preview target/source, progress, verify outcome, allow cancel where possible |
-| Destructive | Uninstall app, clear data, overwrite/delete file | Exact target, consequence statement, explicit confirmation, verification and audit record |
-| High impact | Bootloader unlock, partition write, firmware flash, root shell | Excluded from R1; later requires compatibility preflight, image provenance, recovery plan, second confirmation, and security review |
+| 0 — Read-only | Device facts, package list | Show target and source; bound output |
+| 1 — Ordinary/reversible | Copy file, install APK | Preview target/source, progress, verify outcome, allow cancel where possible |
+| 2 — Sensitive | Uninstall/disable package, clear data, privacy-sensitive export | Exact target, consequence statement, explicit confirmation, verification and audit record |
+| 3 — Destructive/high impact | Overwrite/delete, bootloader unlock, partition write, firmware flash, root shell | High-impact operations are excluded from R1; later work requires compatibility preflight, image provenance, recovery plan, second confirmation, and security review |
+
+Selective file backup/restore is an R1 requirement. Its risk controls apply to archive parsing and host writes as well as device access: a backup is complete only after required checks pass, and restore cannot silently overwrite or delete data.
 
 ## 5. Android-specific limitations
 

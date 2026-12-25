@@ -10,6 +10,8 @@
 - Official Android Platform Tools are the initial ADB/Fastboot integration; scrcpy is the screen engine.
 - MTP is an OS-sensitive integration: investigate Windows WPD and Linux desktop MTP before choosing a shared library.
 - R1 includes device overview, transfers, conservative app workflows, screen control, diagnostics, and guided wireless debugging.
+- R1 also includes selective backup/restore of user-selected accessible files, not private app data or full-device state.
+- Localization requirements include centralized English/Arabic resources, persisted language choice, RTL, locale formatting, and missing-translation checks; none is implemented yet.
 - No generic full backup, private app data extraction, root exploit, or universal firmware repair promise.
 - Core use is local with no required account or telemetry.
 
@@ -32,6 +34,7 @@
 - MTP file transfer depends on device USB mode and host OS/device-driver integration.
 - Fastboot and firmware operations are device-specific and can erase data or brick a device.
 - 3uTools is an iOS-focused reference. Samsung Smart Switch and Microsoft Phone Link have vendor/platform privileges that generic Android interfaces do not provide.
+- The original foundation ZIP added important requirements now merged into the current spec: selective user-file backup/restore, explicit compatibility evidence labels, centralized localization, a centralized operation engine, and approved-tool integrity tracking.
 
 ## Immediate next actions
 
@@ -41,6 +44,7 @@
 4. Add genuine redaction for any error/log details that may contain identifiers or secrets.
 5. Pin dependencies and generate lockfiles when dependency installation/build work is authorized; create a tool provenance/integrity plan before bundling.
 6. Complete Windows and Linux packaging path and run the transport validation spikes on real hardware in the relevant implementation phase.
+7. Keep Milestone 5 selective backup/restore in the R1 plan; it must not be marketed as full-device or private app-data backup.
 
 ## Open risks
 

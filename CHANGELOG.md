@@ -26,3 +26,11 @@ All meaningful product, architecture, and security changes are recorded here. Da
 - Added README, ignore rules, agent instructions, and the ChatGPT/Codex/GitHub collaboration workflow.
 - Application source was not changed; no tests, builds, or CI were run.
 
+## 2026-12-25 — Original foundation archive review
+
+- Read and compared the original foundation ZIP in place; preserved the archive in Downloads.
+- Merged unique product requirements into the current authoritative spec: free/open-source direction, selective accessible-file backup/restore, explicit compatibility evidence labels, detailed English/Arabic/future localization requirements, multi-device target/session rules, and tool management.
+- Expanded architecture and roadmap with the centralized operation engine, backup validation/conflict safety, localization contracts, and a dedicated R1 selective backup milestone.
+- Did not restore the archive's pre-implementation handoff or old milestone sequence; current implementation status and roadmap remain authoritative.
+- Application source was not changed.
+
