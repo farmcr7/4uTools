@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [{ "title": "4uTools", "width": 1220, "height": 800, "minWidth": 760, "minHeight": 620 }],
-    "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src ipc: http://ipc.localhost" }
+    "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost" }
   },
-  "bundle": { "active": true, "targets": "all", "shortDescription": "Android device management suite", "category": "Utility" }
+  "bundle": { "active": true, "targets": "all", "icon": ["icons/icon.ico"], "shortDescription": "Android device management suite", "category": "Utility" }
 }

@@ -28,7 +28,9 @@ Protect host and device data; make device authority visible; prevent accidental 
 - Preview support-bundle contents and provide redaction. Logcat and screenshots may contain messages, tokens, names, and other personal data.
 - Avoid elevated app execution. Linux udev guidance must be narrow and explain the permissions changed.
 
-These are required controls, not a statement that they are all implemented. The current ADB foundation has the following open gaps: no subprocess timeout; output is fully buffered before a size check; stderr is truncated but not redacted; no cancellation or process cleanup contract; no tool signature/hash verification; and no immutable device-session binding. The UI also mislabels unauthorized/offline rows as connected. See the prioritized remediation table in [ROADMAP.md](ROADMAP.md) and current state in [HANDOFF.md](HANDOFF.md).
+Implemented M1 controls include direct argument-array subprocess launching, operation deadlines, bounded concurrent output capture, cancellation and child termination, typed outcomes, and localized safe error codes. Device inspection requires an explicit identity and session generation. Read-only discovery talks only to the loopback ADB smart socket and does not start, stop, or replace the server; malformed responses are surfaced as conflicts. The UI distinguishes authorized, unauthorized, offline, bootloader, disconnected, and unknown states.
+
+Remaining gaps: there is no general redaction pipeline for future diagnostic exports; tool checksum/signature verification is not implemented; no active device-operation adapter exists; and there is no Linux build evidence yet. The future manifest and verification design is recorded in [docs/tool-provenance.md](docs/tool-provenance.md). ADB version output and discovered device metadata are bounded but can contain identifiers; the current UI displays a selected serial locally. Do not log or export those values without an explicit privacy and redaction design. See [ROADMAP.md](ROADMAP.md) and [HANDOFF.md](HANDOFF.md).
 
 ## 4. Risk classes
 

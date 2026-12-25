@@ -1,7 +1,7 @@
 # 4uTools Handoff
 
-**Updated:** 2026-12-25  
-**Phase:** Planning complete; Milestone 1 is in progress and remains the next unfinished milestone.
+**Updated:** 2026-12-26
+**Phase:** Milestone 1 core infrastructure implementation and verification in progress on `codex/milestone-1-core-infrastructure`; M1 is the next unfinished milestone until the exit review is complete.
 
 ## Current decisions
 
@@ -11,21 +11,22 @@
 - MTP is an OS-sensitive integration: investigate Windows WPD and Linux desktop MTP before choosing a shared library.
 - R1 includes device overview, transfers, conservative app workflows, screen control, diagnostics, and guided wireless debugging.
 - R1 also includes selective backup/restore of user-selected accessible files, not private app data or full-device state.
-- Localization requirements include centralized English/Arabic resources, persisted language choice, RTL, locale formatting, and missing-translation checks; none is implemented yet.
+- English/Arabic resource localization, persisted language choice, RTL direction, locale-aware number/date formatting, and missing/extra translation key checks are implemented in the current branch.
 - No generic full backup, private app data extraction, root exploit, or universal firmware repair promise.
 - Core use is local with no required account or telemetry.
 
 ## Implementation state
 
 - Added initial Tauri 2 / React / TypeScript / Rust project shell.
-- Added typed ADB device discovery and parsing for authorized, unauthorized, offline, and bootloader states.
-- Added an initial Device Center UI with explicit device selection and access messaging.
-- ADB is located from `FOURUTOOLS_ADB_PATH`, an app-relative resource path, or `PATH`; no ADB binary is bundled yet.
-- The current source implements manual-only discovery, not event-driven discovery. Disconnected devices disappear from the returned list rather than receiving a disconnected state.
-- The UI can select unauthorized/offline rows but currently labels any selected row “Connected through ADB”; correct this before treating the status as reliable.
-- ADB invocation has no enforced timeout. Its 1 MiB output check occurs after `Command::output()` has buffered stdout, and stderr truncation is not content redaction.
-- Dependency pinning/lockfiles, executable provenance/integrity checks, safe ADB conflict handling, and Windows/Linux packaging are incomplete.
-- No build or test command has been run in this milestone.
+- Rust discovery queries the already-running `127.0.0.1:5037` ADB smart socket directly; it does not start, stop, or replace a server. Manual refresh only; no background discovery.
+- Parsed states include authorized, unauthorized, offline, bootloader/recovery/sideload and unknown. Devices absent from a refresh are retained as disconnected. Session generations change after disconnect/reconnect, and explicit inspection rejects stale `{deviceId, sessionGeneration}` requests.
+- The process runner uses direct argument arrays, operation deadlines, concurrent bounded output drains, cancellation, child termination, and typed outcomes. It is currently used for ADB version metadata, not device commands; no device commands exist in M1.
+- The UI localizes the current Device Center in English and Arabic, persists language, switches RTL/LTR, and labels device authorization states accurately.
+- Frontend direct dependency versions are exact and aligned to Tauri 2.13.x; both npm and Cargo lockfiles are present. Google Fonts CSP allowances have been removed.
+- `npm run check:locales` passed (74 matching keys/placeholders); `npm run build` passed; `cargo fmt --all -- --check` passed; `cargo test` passed (13 tests); `cargo check` passed; and `npm run tauri -- build` produced Windows x64 MSI and NSIS bundles.
+- Rust builds emit six dead-code warnings for foundation contracts/helpers not yet used by M1 runtime flows; no warning was hidden. The stable error codes and cancellation/diagnostic accessors are intended for later target-bound operation integration.
+- Linux prerequisite detection and development/package guidance exist. `wsl --list --quiet` found no installed distro, so Linux compilation and packaging remain unverified on this host.
+- ADB executable provenance/hash/signature verification is not implemented. Safe errors avoid displaying captured stderr, but a general redaction system for diagnostics/export is not implemented.
 
 ## Research findings that shape the plan
 
@@ -38,13 +39,10 @@
 
 ## Immediate next actions
 
-1. Add an enforced ADB execution deadline and streaming/bounded output handling; do not treat the current post-buffer check as a limit.
-2. Replace “connected” wording for unauthorized/offline rows; define disconnected state behavior and document manual refresh until discovery changes.
-3. Implement safe ADB server conflict reporting and target-session binding before mutating actions.
-4. Add genuine redaction for any error/log details that may contain identifiers or secrets.
-5. Pin dependencies and generate lockfiles when dependency installation/build work is authorized; create a tool provenance/integrity plan before bundling.
-6. Complete Windows and Linux packaging path and run the transport validation spikes on real hardware in the relevant implementation phase.
-7. Keep Milestone 5 selective backup/restore in the R1 plan; it must not be marketed as full-device or private app-data backup.
+1. Run Linux prerequisite/build validation in a Linux environment; this host has no WSL distro, so this M1 exit criterion remains open.
+2. Independently review the M1 changes and the six Rust dead-code warnings; they correspond to foundation hooks not yet exercised by runtime operations.
+3. Commit coherent batches, push this branch, and open a PR targeting `main`; leave it unmerged for review.
+4. Preserve manual-only discovery as a disclosed limitation; event-driven discovery and general diagnostics redaction are later follow-up work.
 
 ## Open risks
 
@@ -52,5 +50,7 @@
 - ADB server conflicts with Android Studio or other tools need safe, visible handling.
 - Tool redistribution terms, especially scrcpy and platform tools, need release review.
 - Device coverage cannot be claimed until hardware test inventory exists.
-- CSP still permits external Google Fonts origins although the CSS currently uses system fonts; cleanup requires a configuration/source change.
+- Linux distro compatibility and real USB/ADB device state coverage remain unverified.
+- ADB tool lookup is not protected by a provenance, checksum, or signature verification system.
+- There is no general redaction pipeline; support-bundle/log export remains out of scope.
 

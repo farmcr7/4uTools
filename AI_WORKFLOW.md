@@ -6,7 +6,7 @@
 - **Codex:** implementation, repository maintenance, and documentation updates.
 - **GitHub:** shared source of truth for project files, changes, issues, and review history once repository hosting is established.
 
-The current workspace is not yet initialized as a Git repository. Do not initialize, commit, or push without a task that authorizes it.
+The repository is hosted on GitHub. Use topic branches and pull requests; do not make milestone implementation commits directly on `main`.
 
 ## Working model
 

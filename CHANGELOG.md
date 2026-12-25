@@ -34,3 +34,15 @@ All meaningful product, architecture, and security changes are recorded here. Da
 - Did not restore the archive's pre-implementation handoff or old milestone sequence; current implementation status and roadmap remain authoritative.
 - Application source was not changed.
 
+## 2026-12-26 — Milestone 1 core infrastructure (in progress)
+
+- Added accurate ADB state parsing, disconnected device retention, session generations, and explicit stale-safe device inspection targets.
+- Switched read-only discovery to the loopback ADB smart socket so refresh does not start, stop, or replace a server; added unavailable/conflict reporting and response bounds.
+- Added reusable direct-process execution with deadlines, cancellation, bounded concurrent output capture, and typed outcomes.
+- Added English/Arabic localization, persisted language selection, RTL switching, locale formatting, and a translation completeness check.
+- Added exact frontend dependency versions and lockfiles, Linux prerequisite guidance/checking, and removed unused external font CSP permissions.
+- Added the missing Windows application icon required by Tauri's resource build.
+- Updated project status/security/roadmap docs to distinguish implemented controls from remaining provenance, redaction, Linux validation, and manual-discovery work.
+- Verified locale completeness (74 keys), frontend production build, Rust formatting/check, 13 Rust tests, and Windows x64 MSI/NSIS bundles. Linux compilation remains unverified because no Linux/WSL environment is installed. Rust emits six dead-code warnings for foundation contracts and helpers not yet consumed by runtime workflows.
+- No M2+ workflows were added.
+

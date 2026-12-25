@@ -1,6 +1,6 @@
 # 4uTools Roadmap
 
-**Status:** Reconciled milestone baseline, 2026-12-25. Planning is complete. Milestone 1 is in progress and is the next unfinished milestone.
+**Status:** Milestone 1 implementation is in progress on `codex/milestone-1-core-infrastructure`; verification and independent review remain before calling the milestone complete.
 
 ## Milestone 0 — Research and architecture (complete)
 
@@ -10,11 +10,11 @@
 
 **Exit:** initial product and architecture documentation baseline completed; no application functionality was implied by this planning milestone. Dependency/licensing review remains a prerequisite to distribution, not a blocker to local development.
 
-## Milestone 1 — Device foundation (in progress; next unfinished milestone)
+## Milestone 1 — Core infrastructure (in progress; next unfinished milestone)
 
-The initial shell, a Rust `list_devices` command, ADB path lookup, basic ADB device parsing, and Device Center selection UI are present. Complete the vertical slice: distinguish authorization/offline/disconnected states accurately in UI, add bounded/deadlined subprocess execution and safe errors, resolve ADB server conflict behavior, define session-safe target identity, establish the typed operation/error/localization contracts, and establish Windows packaging plus Linux shared compile/package path. Do not add destructive operations.
+Implemented in this branch: correct device states; retained disconnected state on refresh; session generations and explicit target-bound inspection; loopback ADB smart-socket discovery that does not launch/replace the ADB server; safe server availability/conflict reports; reusable bounded/deadlined/cancellable subprocess execution; stable error codes; English/Arabic localization, persistence, RTL, locale formatting and completeness checks; exact JS dependencies and lockfiles; Linux prerequisite script and packaging guidance; and removal of unused external font CSP origins.
 
-**Exit criteria:** Windows recognizes authorized ADB devices and accurately distinguishes unauthorized/offline/disconnected states; multi-device target is explicit; Linux builds from shared code and reports environment prerequisites; ADB conflict behavior is safe and visible; commands use direct argument arrays; discovery subprocesses have enforced deadlines and bounded output; selected devices cannot be mislabeled as connected when unauthorized/offline. Current manual-only discovery is acceptable for the initial slice but must be clearly disclosed; decide whether event-driven discovery belongs in this milestone based on implementation evidence.
+**Exit criteria:** Windows release bundle builds; stale target generation is rejected; server conflict does not mutate an external server; process deadline, bounded output, cancellation, missing executable, and nonzero exit are tested; localization and frontend/Rust checks pass; Linux prerequisite/build path is run in an actual Linux environment or explicitly left open with evidence; tool provenance/integrity manifest design is documented without claiming verification; docs match observed behavior. Manual refresh remains an explicit current limitation. No M2+ device operations are included.
 
 ## Milestone 2 — File workflows and operation engine
 
@@ -60,12 +60,12 @@ Every milestone updates docs, dependency inventory, platform compatibility notes
 
 | Finding | Priority | Roadmap placement |
 |---|---|---|
-| No ADB execution timeout | P0 before further ADB operations | M1 |
-| Output limit checked only after full buffering | P0 before further ADB operations | M1 |
-| Stderr truncation is not redaction | P0 before support/log export and user-facing errors | M1; reinforce M3 |
-| Device discovery is manual only | P1; disclose now and decide polling/event approach | M1 |
-| Unauthorized/offline row wording says connected | P0 UI correctness | M1 |
-| JS/Rust dependency version ranges and missing lockfiles | P1 reproducibility/supply chain | M1 release path and M6 |
-| No tool provenance/hash/signature manifest | P0 before bundling or updating device tools | M1 design; M6 release gate |
-| CSP permits unused external Google Fonts origins | P1 configuration cleanup | Next source/configuration change, M1 |
+| No ADB execution timeout | P0 before future ADB device operations | M1 runner implemented; use it for all subprocesses |
+| Output was buffered before size checking | P0 | M1 runner retains bounded output while draining streams; further stress/platform review remains |
+| Truncation mistaken for redaction | P0 before support/log export | Safe UI error mapping exists; general redaction pipeline remains M3/support-export prerequisite |
+| Device discovery is manual only | P1 | Disclosed M1 limitation; polling/event discovery remains follow-up |
+| Unauthorized/offline rows were called connected | P0 | M1 UI distinguishes states |
+| Dependency ranges and lockfile gaps | P1 | Exact frontend direct versions and npm/Cargo lockfiles in M1 |
+| No tool provenance/hash/signature verification | P0 before bundling/updating device tools | Manifest design documented; implementation and release review remain open |
+| CSP permitted unused external Google Fonts origins | P1 | Removed in M1 configuration |
 
