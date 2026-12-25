@@ -1,7 +1,7 @@
 # 4uTools Handoff
 
 **Updated:** 2026-12-26
-**Phase:** Milestone 1 core infrastructure implementation and verification in progress on `codex/milestone-1-core-infrastructure`; M1 is the next unfinished milestone until the exit review is complete.
+**Phase:** Milestone 1 implementation is published on `codex/milestone-1-core-infrastructure` in [PR #1](https://github.com/farmcr7/4uTools/pull/1). Windows and shared-code checks passed; Linux build and hardware validation remain open M1 exit checks.
 
 ## Current decisions
 
@@ -40,8 +40,8 @@
 ## Immediate next actions
 
 1. Run Linux prerequisite/build validation in a Linux environment; this host has no WSL distro, so this M1 exit criterion remains open.
-2. Independently review the M1 changes and the six Rust dead-code warnings; they correspond to foundation hooks not yet exercised by runtime operations.
-3. Commit coherent batches, push this branch, and open a PR targeting `main`; leave it unmerged for review.
+2. Run real-device multi-OEM and multi-device state checks; no device hardware was available for this verification.
+3. Review PR #1 and the six Rust dead-code warnings; they correspond to foundation hooks not yet exercised by runtime operations.
 4. Preserve manual-only discovery as a disclosed limitation; event-driven discovery and general diagnostics redaction are later follow-up work.
 
 ## Open risks

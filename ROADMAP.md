@@ -1,6 +1,6 @@
 # 4uTools Roadmap
 
-**Status:** Milestone 1 implementation is in progress on `codex/milestone-1-core-infrastructure`; verification and independent review remain before calling the milestone complete.
+**Status:** Milestone 1 implementation is published for review in PR [#1](https://github.com/farmcr7/4uTools/pull/1). Windows and shared-code checks passed; Linux compilation and real-device hardware coverage remain open exit checks.
 
 ## Milestone 0 — Research and architecture (complete)
 
