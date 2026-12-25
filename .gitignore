@@ -1,0 +1,52 @@
+# JavaScript dependencies and generated frontend output
+node_modules/
+dist/
+coverage/
+
+# Rust and Tauri build output
+target/
+src-tauri/target/
+src-tauri/gen/
+release/
+artifacts/
+
+# Local environment and editor files
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+*.swp
+*.swo
+*.local
+
+# Logs and local diagnostics
+*.log
+*.dmp
+logs/
+crash-reports/
+support-bundles/
+device-dumps/
+backups/
+
+# Local secrets, signing material, and device authorization keys
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+adbkey
+adbkey.pub
+.android/adbkey
+.android/adbkey.pub
+
+# Local app data / diagnostic databases
+*.sqlite
+*.sqlite3
+*.db
+
+# OS metadata
+Thumbs.db
+Desktop.ini
+.DS_Store

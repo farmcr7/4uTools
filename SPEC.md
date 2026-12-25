@@ -1,0 +1,144 @@
+# 4uTools Product Specification
+
+**Status:** Authoritative product baseline, reconciled 2026-12-25  
+**Authority:** Product requirements and release scope. Architecture details live in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## 1. Product statement
+
+4uTools is a Windows-first, Linux-planned desktop suite for managing Android devices through documented Android interfaces. It brings device discovery, file transfer, app workflows, diagnostics, screen control, and carefully guided maintenance into one understandable workspace. It is an independent product; 3uTools is a reference for an approachable all-in-one experience, not a technical or brand template. 3uTools currently describes itself as an iPhone/iPad/iPod manager, which makes it an adjacent UX reference rather than an Android competitor ([3uTools](https://www.3u.com/news/articles/2624/how-to-download-install-3utools)).
+
+The product should be useful for consumers, repair and support technicians, developers, and Android enthusiasts without disguising the permissions or risks behind an action.
+
+## 1.1 Product language and localization
+
+English is the default and primary product language. Arabic is the secondary language. The UI and documentation-facing product design must allow additional languages later, including right-to-left layout where required. Localization is planned; the current UI contains English strings directly and has no localization framework.
+
+## 2. Product principles
+
+1. Explain what access is needed before asking the user to enable it.
+2. Read-only and reversible work comes before destructive maintenance.
+3. Show where a capability comes from: Android API, ADB, MTP, Fastboot, or optional rooted access.
+4. Report uncertainty and partial results honestly; never claim an operation succeeded without verification.
+5. Keep device data local by default. No account or cloud service is required for core use.
+6. Design shared workflows for Windows and Linux; keep OS-specific transport code behind adapters.
+7. Prefer stock-device-safe operations. Root and bootloader operations remain explicitly advanced and opt-in.
+
+## 3. Users and primary jobs
+
+| User | Core job | Product response |
+|---|---|---|
+| Everyday owner | Browse or move photos, videos, documents, and downloads | Guided MTP or ADB file access with clear destination and progress |
+| Support technician | Identify a device, inspect state, capture logs, and demonstrate steps | Device overview, diagnostics, screen mirror/control, exportable support bundle |
+| Developer/power user | Install APKs, inspect packages, use shell/logcat and wireless debugging | Explicit ADB tools, multi-device selection, command output and audit history |
+| Rooted-device owner | Perform feasible privileged tasks | Detect root capability; expose only supported actions with per-action confirmation |
+
+## 4. Capability and permission model
+
+### Access modes
+
+- **MTP (no debugging):** file transfer when the phone is unlocked as needed and its USB mode is set to file transfer. This is a user-selected connection mode; it is not raw disk access. Support varies across devices and OS stacks.
+- **ADB (authorized):** USB debugging or paired wireless debugging enabled in Android Developer options, followed by the on-device authorization prompt. Android documents the RSA approval as a security gate; wireless pairing on Android 11+ uses an on-device pairing code or QR flow ([ADB documentation](https://developer.android.com/tools/adb)).
+- **Fastboot (bootloader mode):** only when a device exposes compatible bootloader interfaces. Availability and commands differ by vendor and device. Bootloader unlocking may erase user data and can affect warranty/security; it is not a routine support action ([Platform Tools](https://developer.android.com/tools/releases/platform-tools)).
+- **Root (optional):** a device that already has a supported `su` path may permit operations beyond the normal shell identity. Root is not supplied, enabled, or bypassed by 4uTools. Device-specific root managers can prompt or deny access.
+
+### What stock Android usually prevents
+
+ADB does not grant unrestricted access to private app data, protected system settings, DRM-protected content, or secure hardware. ADB backup is not a dependable universal full-device backup path on current Android versions. App-private data, account credentials, passkeys, payment data, and encrypted content cannot be promised as exportable. Screen capture and input injection can be blocked by secure windows, OEM policy, or special permission requirements. A locked bootloader does not become unlockable without the vendor/device rules, and unlocking commonly wipes data. Recovery/firmware flashing is hardware-, vendor-, and image-specific with real brick risk. SIM/eSIM, calls, SMS, contacts, and cloud account content require supported APIs, companion apps, or vendor services; they are not generally exposed through generic desktop ADB.
+
+The UI must describe operation limits at the point of use and offer a way to inspect the actual command/transport being used for advanced actions.
+
+## 5. Product modules
+
+### A. Device Center
+
+Show connected device cards with transport, authorization state, model/manufacturer, Android release/API, battery, storage summary, and last-seen status where available. Support multiple simultaneous devices with an explicit target selector. Do not equate transport identity with verified hardware identity.
+
+### B. File Manager and Transfer Queue
+
+Browse accessible shared storage, transfer files/folders, queue work, preserve names, show conflicts and errors, and support pause/cancel/retry where the transport allows. MTP is the ordinary file-transfer path; ADB shell file operations may be available only on authorized devices. Do not present app-private directories as accessible unless the device truly permits it.
+
+### C. App Manager
+
+List installed packages with package name, source/type when inferable, version, and install status. Offer APK install, update, uninstall for removable user apps, and disable/enable where Android permits. Clearly identify system packages and warn that uninstalling updates, disabling packages, or clearing data can break workflows. No third-party app store or APK hosting is part of the initial release.
+
+### D. Screen Studio
+
+Integrate the upstream scrcpy project for display/control and recording. scrcpy works on Windows and Linux, requires ADB authorization for normal mode, and supports Android 5.0+ mirroring; audio forwarding requires Android 11+, and some OEMs require an additional USB debugging security setting for input injection ([official scrcpy project](https://github.com/Genymobile/scrcpy)). Surface these requirements, upstream attribution, and supported options. No custom device-side agent in the first release.
+
+### E. Diagnostics
+
+Device facts, connectivity checks, battery/storage summary, logcat capture, screenshot capture when supported, and support bundle export. Bundle preview must reveal included identifiers/logs and allow redaction before writing. Logs may contain personal data.
+
+### F. Wireless Connection
+
+Guide users through Android’s supported pairing workflow and connect only to the endpoint the user approves. Show active wireless sessions and provide a disconnect action. No network scanning beyond user-triggered discovery of ADB pairing/service endpoints.
+
+### G. Maintenance Lab (post-first release)
+
+Clearly separated advanced tools for Fastboot, bootloader state, image inspection, and explicitly supported recovery flows. Every destructive action gets a preflight checklist, device/image compatibility check, backup warning, and result verification. No universal “one-click repair” promise.
+
+### H. Root Tools (later, optional)
+
+Capabilities gated on detected/approved root access. Per-command least privilege, preview, clear effect statement, audit event, and rollback path where possible. No root exploit, rooting wizard, or stealth behavior.
+
+## 5.1 Current implementation status
+
+This status describes the repository implementation as of 2026-12-25. It does not change the R1 requirements above.
+
+| Area | Status | Current evidence / boundary |
+|---|---|---|
+| Desktop shell and Device Center | **Partially implemented** | Initial Tauri/React/Rust shell and overview UI exist; navigation cards are placeholders. |
+| ADB discovery | **Partially implemented** | Manual refresh queries `adb devices -l`; authorized, unauthorized, offline, bootloader, model/product/transport fields are parsed. No continuous discovery or explicit disconnected state exists. |
+| Device selection | **Partially implemented** | UI selects an entry from the current snapshot; there are no mutating device operations or immutable operation-session binding yet. |
+| ADB tool setup and integrity | **Partially implemented** | ADB is found by environment variable, app-relative path, or PATH. There is no bundled tool, signature/hash verification, manifest, or provenance inventory. |
+| MTP discovery and file transfer | **Planned** | No MTP implementation; MTP-only devices are not shown. |
+| App management, Fastboot maintenance, diagnostics, wireless pairing, scrcpy | **Planned** | No feature implementation beyond roadmap/UI placeholders. |
+| Persistence, update system, packaging, Linux release | **Planned** | No SQLite, updater, installer, or Linux packaging implementation. |
+| Root operations | **Not supported in current implementation** | Product direction remains no-root-first; future optional rooted operations are outside R1. |
+| Full-device backup, private app data extraction, arbitrary firmware repair | **Not supported as product promises** | Android/OEM limits and risk are described in the capability model; no implementation is planned for universal support. |
+
+The implementation has known reliability and security gaps. `ARCHITECTURE.md`, `SECURITY.md`, `ROADMAP.md`, and `HANDOFF.md` identify the gaps and their remediation milestones. Do not infer completion of a requirement from a UI placeholder.
+
+## 6. First release (R1) scope
+
+**Target:** Windows x64, with Linux builds and shared-architecture support planned from the start. R1 is a dependable everyday and technician suite, not a firmware repair suite.
+
+Included:
+
+- Device discovery/state for authorized ADB and MTP where host integration permits.
+- Device Center with multi-device selection and clear access state.
+- File transfer and progress/error queue (MTP first; ADB shared-storage fallback where available).
+- APK install and package inventory; conservative user-app uninstall.
+- scrcpy launch/configuration for mirroring, input, and recording.
+- Basic diagnostics, log capture, and redacted support bundle export.
+- Guided ADB authorization and Android 11+ wireless pairing.
+- Settings, tool versions, update channel controls, and local troubleshooting logs.
+
+Explicitly out of R1: universal full-device backup/restore; contacts/SMS/call history management; private app-data export; rooting/unlocking; firmware downloads/flashing; recovery from arbitrary boot failure; vendor cloud integration; app marketplace; remote access relay; macOS. R1 must use signed, traceable dependency packages and publish license/attribution notices.
+
+## 7. UX direction
+
+- Calm, modern desktop workbench: neutral dark/light themes, restrained accent color, readable tables and visible connection state.
+- Persistent device selector and transport/authorization badge; never make the user guess which phone an action targets.
+- Navigation organized by jobs: Overview, Files, Apps, Screen, Diagnostics, Advanced.
+- Progressive disclosure: ordinary tasks first, command details and advanced options on demand.
+- Action layouts always show source, destination, estimated/actual progress, cancel state, and actionable error text.
+- Risk language uses concrete effects (“This erases user data”) and names the exact target. Avoid vague “optimize” buttons.
+- Keyboard access, scalable text, high-contrast states, and no color-only status encoding.
+- User data and backups have explicit storage locations; first-run defaults are local and visible.
+- English is the default, Arabic is the secondary language, and layouts must be localization-ready for future languages and right-to-left presentation. This is a product requirement; implementation is not yet localized.
+
+## 8. Success measures
+
+R1 quality gates: first authorized device recognized reliably; file transfer completion is verified; multiple-device actions cannot silently target the wrong device; actionable diagnostics for common driver/authorization failures; no destructive command without explicit confirmation; reproducible Windows installer and Linux packaging path; dependency inventory and license notices complete. Product metrics (if telemetry is ever introduced) require a separate privacy decision; initial default is no telemetry.
+
+## 9. Research basis
+
+- Android documents USB debugging authorization and Android 11+ wireless pairing in [ADB](https://developer.android.com/tools/adb).
+- Google distributes `adb` and `fastboot` as Android SDK Platform Tools and recommends using current compatible tools ([release notes](https://developer.android.com/tools/releases/platform-tools)).
+- scrcpy’s upstream scope and OS/API feature requirements are documented in its [official repository](https://github.com/Genymobile/scrcpy).
+- Samsung Smart Switch demonstrates a vendor-supported PC backup/restore experience, but Samsung itself notes some formats/items are unsupported; it is not evidence that generic Android backup can do the same ([Smart Switch support](https://www.samsung.com/us/support/answer/ANS10002458/)).
+- Microsoft Phone Link offers messaging, notifications, calls, photos, and device-specific app access through its own integration; this is not generic ADB capability ([Microsoft](https://www.microsoft.com/en-us/windows/sync-across-your-devices)).
+- 3uTools’ official description is centered on Apple mobile devices and Windows ([3uTools](https://www.3u.com/news/articles/2624/how-to-download-install-3utools)).
+- `libmtp` is a POSIX-oriented MTP implementation, while Windows MTP integration is tied to OS APIs and device drivers ([libmtp](https://libmtp.sourceforge.net/)).
+

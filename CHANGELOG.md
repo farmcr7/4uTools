@@ -1,0 +1,28 @@
+# Changelog
+
+All meaningful product, architecture, and security changes are recorded here. Dates use UTC.
+
+## 2026-12-25 — Initial product planning baseline
+
+- Added authoritative product scope, access tiers, Android limitation statements, user journeys, and R1 acceptance direction in `SPEC.md`.
+- Chose Tauri 2, React/TypeScript, Rust, official Platform Tools, and an upstream scrcpy integration baseline in `ARCHITECTURE.md`.
+- Defined outcome-based milestones beginning with a safe device-discovery vertical slice in `ROADMAP.md`.
+- Added planning status, decisions, risks, and next actions in `HANDOFF.md`.
+- Added security threat model and contributor workflow in `SECURITY.md` and `CONTRIBUTING.md`.
+- No application scaffolding or feature implementation was created.
+
+## 2026-12-25 — Milestone 1 foundation started
+
+- Added Tauri 2 / React / TypeScript / Rust application structure and an initial Device Center screen.
+- Added ADB executable discovery and read-only device list parsing, with explicit authorization/connection states and selection.
+- Kept the UI on system fonts so the initial app does not fetch remote assets.
+- No build or test command was run; tool bundling, timeout enforcement, and real-device validation remain open.
+
+## 2026-12-25 — Documentation reconciliation
+
+- Kept `SPEC.md` authoritative and added an implementation-status matrix without changing the product’s no-root-first direction or Android capability limits.
+- Aligned Milestone 0 as complete and Milestone 1 as in progress/next unfinished across the roadmap and handoff.
+- Recorded current-vs-target architecture and the ADB timeout, buffering, redaction, discovery, status wording, dependency lock, provenance/integrity, and CSP gaps with remediation priorities.
+- Added README, ignore rules, agent instructions, and the ChatGPT/Codex/GitHub collaboration workflow.
+- Application source was not changed; no tests, builds, or CI were run.
+
