@@ -40,6 +40,7 @@ pub fn workflow(j: &Job) -> Result<Value> {
     let r = &j.request;
     r.confirm()?;
     if r.kind == "screenshot" {
+        j.authorize("screenshot", "privacyWarn", "")?;
         let png = j.adb(&["exec-out", "screencap", "-p"], 30)?;
         if !png.starts_with(b"\x89PNG\r\n\x1a\n") || !png.ends_with(b"IEND\xaeB\x60\x82") {
             return Err("verify");
@@ -48,6 +49,7 @@ pub fn workflow(j: &Job) -> Result<Value> {
         return save("png", &png);
     }
     if r.kind == "logs" {
+        j.authorize("logs", "privacyWarn", "")?;
         let logs = j.text(&["logcat", "-d", "-t", "200", "-v", "brief"])?;
         if logs.len() > 256 * 1024 {
             return Err("limit");
@@ -106,6 +108,14 @@ pub fn workflow(j: &Job) -> Result<Value> {
     } else {
         None
     };
+    let words = crate::catalog(j.db)?;
+    let options = ["control", "audio", "record", "full"]
+        .into_iter()
+        .filter(|key| r.flag(key))
+        .map(|key| words[key].as_str().ok_or("internal"))
+        .collect::<Result<Vec<_>>>()?
+        .join(" · ");
+    j.authorize("mirror", "screenNote", &options)?;
     let device = j.refresh()?;
     args.push(format!("--serial={}", device.serial));
     if args
@@ -148,14 +158,27 @@ pub fn workflow(j: &Job) -> Result<Value> {
     });
     result?;
     if let Some(p) = record {
-        if fs::metadata(&p).map_err(|_| "verify")?.len() < 128 {
-            return Err("verify");
-        }
+        verify_recording(&p)?;
         return Ok(json!(p));
     }
     Ok(Value::Null)
 }
-
+fn verify_recording(p: &std::path::Path) -> Result<()> {
+    use std::io::Read;
+    let mut file = fs::File::open(p).map_err(|_| "verify")?;
+    let mut header = [0; 4096];
+    let n = file.read(&mut header).map_err(|_| "verify")?;
+    if n < 128
+        || !header.starts_with(&[0x1a, 0x45, 0xdf, 0xa3])
+        || !header[..n].windows(8).any(|s| s == b"matroska")
+        || !header[..n]
+            .windows(4)
+            .any(|s| s == [0x18, 0x53, 0x80, 0x67])
+    {
+        return Err("verify");
+    }
+    Ok(())
+}
 // The system file manager owns MTP enumeration, conflict UI and transfer results.
 // No renderer-provided shell names, URIs or executable paths.
 #[tauri::command]
@@ -175,4 +198,13 @@ pub fn open_mtp() -> Result<()> {
         let _ = child.wait();
     });
     Ok(())
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn refuses_large_non_video_file() {
+        let f = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(f.path(), [0; 8192]).unwrap();
+        assert_eq!(super::verify_recording(f.path()), Err("verify"));
+    }
 }

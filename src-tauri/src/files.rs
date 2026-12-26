@@ -142,6 +142,9 @@ mod hardware {
         assert_eq!(snap.devices.len(), 1);
         let d = &snap.devices[0];
         assert_eq!(d.state, DeviceState::Authorized);
+        if let Ok(expected) = std::env::var("FOURUTOOLS_TEST_EMULATOR") {
+            assert!(expected.starts_with("emulator-") && expected == d.serial);
+        }
         let target = DeviceTarget {
             device_id: d.device_id.clone(),
             session_generation: d.session_generation,
@@ -162,6 +165,21 @@ mod hardware {
             cancel: Default::default(),
         };
         let facts = j.execute().unwrap();
+        if std::env::var_os("FOURUTOOLS_TEST_EMULATOR").is_some() {
+            if j.text(&["shell", "getprop", "ro.boot.qemu"]).unwrap() != "1" {
+                assert_eq!(
+                    j.text(&["shell", "getprop", "ro.kernel.qemu"]).unwrap(),
+                    "1"
+                );
+            }
+            let png = j.adb(&["exec-out", "screencap", "-p"], 30).unwrap();
+            assert!(png.starts_with(b"\x89PNG\r\n\x1a\n") && png.ends_with(b"IEND\xaeB\x60\x82"));
+            let logs = j
+                .text(&["logcat", "-d", "-t", "200", "-v", "brief"])
+                .unwrap();
+            assert!(!logs.is_empty() && logs.len() <= 256 * 1024);
+            println!("Emulator screenshot and bounded logcat received in memory");
+        }
         for k in [
             "manufacturer",
             "model",
@@ -183,6 +201,7 @@ mod hardware {
             facts["android"], facts["api"]
         );
         j.request.kind = "packages".into();
+        j.id = uuid::Uuid::new_v4().to_string();
         let packages = j.execute().unwrap();
         assert!(packages
             .as_array()
@@ -260,6 +279,13 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
         .and_then(|_| file.sync_all())
         .map_err(|_| "io")
 }
+pub fn inspect(j: &Job) -> Result<Value> {
+    j.check()?;
+    let base = rfd::FileDialog::new().pick_folder().ok_or("cancelled")?;
+    let m = manifest(&base, &j.cancel)?;
+    j.check()?;
+    Ok(json!({"count":m.entries.len(),"items":m.entries}))
+}
 fn manifest(base: &Path, c: &CancellationToken) -> Result<Manifest> {
     let read = |name: &str| -> Result<Vec<u8>> {
         let p = safe_local(base, name)?;
@@ -281,13 +307,16 @@ fn manifest(base: &Path, c: &CancellationToken) -> Result<Manifest> {
     }
     let mut seen = HashSet::new();
     for e in &m.entries {
+        if c.is_cancelled() {
+            return Err("cancelled");
+        }
         validate(&e.path)?;
         if !seen.insert(e.path.to_lowercase()) {
             return Err("invalid");
         }
         let p = safe_local(base, &format!("files/{}", e.path))?;
         if e.dir {
-            if !p.is_dir() {
+            if !p.is_dir() || !e.sha256.is_empty() {
                 return Err("verify");
             }
         } else if digest(&p, c)? != e.sha256 || fs::metadata(&p).map_err(|_| "io")?.len() != e.size

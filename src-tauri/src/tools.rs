@@ -12,12 +12,20 @@ use std::{
     time::Duration,
 };
 pub const NAMES: [&str; 4] = ["adb", "fastboot", "scrcpy", "aapt2"];
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
 pub struct Tool {
     pub name: String,
     pub path: PathBuf,
     pub hash: String,
     pub version: String,
+    #[serde(default)]
+    pub companions: crate::trust::Companions,
+    #[serde(default)]
+    pub signed: Option<bool>,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub license: String,
 }
 fn filename(name: &str) -> String {
     format!("{name}{}", env::consts::EXE_SUFFIX)
@@ -132,6 +140,20 @@ pub fn run(
     Ok(bytes)
 }
 impl Tool {
+    pub fn summary(&self) -> String {
+        if self.companions.is_empty() {
+            return String::new();
+        }
+        let mut h = Sha256::new();
+        for (k, v) in &self.companions {
+            h.update(k.as_bytes());
+            h.update([0]);
+            h.update(v.as_bytes());
+        }
+        let digest: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        format!("{} · SHA-256 {digest}", self.companions.len())
+    }
+
     pub fn candidate(name: &str, custom: bool) -> Result<Self> {
         if !NAMES.contains(&name) {
             return Err("invalid");
@@ -147,6 +169,20 @@ impl Tool {
         Ok(Self {
             name: name.into(),
             hash: digest(&p, &Default::default())?,
+            companions: crate::trust::companions(&p, name, &Default::default())?,
+            signed: crate::trust::authenticode(&p),
+            source: match name {
+                "scrcpy" => "https://github.com/Genymobile/scrcpy",
+                "aapt2" => "https://developer.android.com/tools/aapt2",
+                _ => "https://developer.android.com/tools/releases/platform-tools",
+            }
+            .into(),
+            license: if name == "scrcpy" {
+                "Apache-2.0"
+            } else {
+                "Android SDK"
+            }
+            .into(),
             path: p,
             version: String::new(),
         })
@@ -160,7 +196,11 @@ impl Tool {
         Ok(t)
     }
     pub fn verified(&self, c: &CancellationToken) -> Result<&Path> {
-        if self.hash != digest(&self.path, c)? {
+        if self.source.is_empty()
+            || self.hash != digest(&self.path, c)?
+            || self.companions != crate::trust::companions(&self.path, &self.name, c)?
+            || self.signed != crate::trust::authenticode(&self.path)
+        {
             return Err("integrity");
         }
         Ok(&self.path)
@@ -214,6 +254,10 @@ mod tests {
         let t = Tool {
             name: "adb".into(),
             path: f.path().into(),
+            companions: Default::default(),
+            signed: None,
+            source: "test".into(),
+            license: String::new(),
             hash: digest(f.path(), &c).unwrap(),
             version: String::new(),
         };

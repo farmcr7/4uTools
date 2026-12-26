@@ -63,6 +63,8 @@ export default function App() {
   const [message, notify] = useState(""),
     [error, fail] = useState(""),
     [jobs, history] = useState<Entry[]>([]),
+    [backupsOnly, filterHistory] = useState(false),
+    [backupJobs, backupHistory] = useState<Entry[]>([]),
     [progress, tick] = useState<Progress>(),
     [report, store] = useState<{ key: string; data: Facts }>();
   const [question, prompt] = useState<{
@@ -93,6 +95,17 @@ export default function App() {
     const h = await call<Entry[]>("history");
     if (h) history(h);
   }, [call]);
+  useEffect(() => {
+    if (!backupsOnly) return;
+    let current = true;
+    void call<Entry[]>("history", { backups: true }).then((h) => {
+      if (current && h) backupHistory(h);
+    });
+    return () => {
+      current = false;
+    };
+  }, [jobs, backupsOnly, call]);
+  const visibleJobs = backupsOnly ? backupJobs : jobs;
   const refresh = useCallback(
     async (manual = false) => {
       if (refreshing.current) return;
@@ -148,8 +161,10 @@ export default function App() {
   const ready =
     device?.state === "authorized" && device.freshness === "current";
   const facts = report?.key === key ? report.data : {};
-  const active = jobs.filter((e) => ["queued", "running"].includes(e.status));
-  const approved = settings.tools.some((t) => t.name === "adb");
+  const active = jobs.filter((e) =>
+    ["queued", "running", "verifying"].includes(e.status),
+  );
+  const approved = settings.tools.some((t) => t.name === "adb" && !!t.source);
   const run = async <T,>(kind: string, data: object = {}, warning?: string) => {
     const target = device
       ? {
@@ -157,10 +172,10 @@ export default function App() {
           sessionGeneration: device.sessionGeneration,
         }
       : undefined;
-    const host = kind === "connect" || kind === "pair";
+    const host = ["connect", "pair", "inspectBackup"].includes(kind);
     if (
       warning &&
-      !["install", "enable", "disable", "uninstall"].includes(kind) &&
+      kind === "apply" &&
       !(await ask(
         (host
           ? ""
@@ -205,9 +220,15 @@ export default function App() {
           {new Date(e.created * 1000).toLocaleTimeString(locale)} ·{" "}
           {e.id.slice(0, 8)}
         </small>
+        {e.count != null && (
+          <small>
+            {l("itemCount")} · {formatNumber(locale, e.count)}
+          </small>
+        )}
+        {e.issue && e.issue !== e.status && <small>{l(e.issue)}</small>}
       </div>
       <span>{l(e.status)}</span>
-      {["queued", "running"].includes(e.status) && (
+      {["queued", "running", "verifying"].includes(e.status) && (
         <>
           <progress
             aria-label={l(e.kind)}
@@ -391,7 +412,7 @@ export default function App() {
               </button>
             </div>
           )}
-          {active.length > 0 && page !== "history" && (
+          {active.length > 0 && (page !== "history" || backupsOnly) && (
             <section aria-live="polite">{active.map(activity)}</section>
           )}
           <div key={page + key}>
@@ -404,7 +425,15 @@ export default function App() {
             ) : page === "history" ? (
               <section>
                 <p>{l("historyNote")}</p>
-                {jobs.length ? jobs.map(activity) : l("idle")}
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={backupsOnly}
+                    onChange={(e) => filterHistory(e.target.checked)}
+                  />
+                  {l("backupHistory")}
+                </label>
+                {visibleJobs.length ? visibleJobs.map(activity) : l("idle")}
               </section>
             ) : page === "about" ? (
               <section>
@@ -422,6 +451,20 @@ export default function App() {
                 <code>
                   developer.android.com/tools · github.com/Genymobile/scrcpy
                 </code>
+                <h2>{l("evidenceTitle")}</h2>
+                <p>{l("evidenceNote")}</p>
+                {settings.evidence?.map((e, i) => (
+                  <div className="row split" key={i}>
+                    <div>
+                      <strong>{l(e.capability)}</strong>
+                      <small dir="ltr">
+                        {e.manufacturer} {e.model} · Android {e.android} ·{" "}
+                        {e.transport} · {e.environment}
+                      </small>
+                    </div>
+                    <span>{l("level." + e.level)}</span>
+                  </div>
+                ))}
               </section>
             ) : page === "files" || page === "backup" ? (
               <Files backup={page === "backup"} />

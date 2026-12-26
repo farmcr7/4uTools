@@ -50,10 +50,12 @@ pub fn facts(j: &Job) -> Result<Value> {
 }
 fn endpoint(s: &str) -> Result<SocketAddr> {
     let addr = s.parse::<SocketAddr>().map_err(|_| "invalid")?;
+    let ip = addr.ip().to_canonical();
     if addr.port() == 0
-        || addr.ip().is_unspecified()
-        || addr.ip().is_multicast()
-        || addr.ip().is_loopback()
+        || ip.is_unspecified()
+        || ip.is_multicast()
+        || ip.is_loopback()
+        || ip == std::net::Ipv4Addr::BROADCAST
     {
         return Err("invalid");
     }
@@ -78,6 +80,12 @@ pub fn wireless(j: &Job) -> Result<Value> {
         None
     };
     let tool = Tool::load(j.db, "adb")?;
+    if k == "disconnect" {
+        j.authorize(k, "endpointWarn", addr)?;
+    } else {
+        crate::native_confirm(j.db, k, "endpointWarn", addr)?;
+    }
+    j.check()?;
     if !adb_server::compatible() {
         return Err("server");
     }
@@ -137,6 +145,8 @@ mod tests {
         for a in [
             "localhost:5555",
             "127.0.0.1:12",
+            "[::ffff:127.0.0.1]:5555",
+            "255.255.255.255:5555",
             "-a",
             "192.168.1.1:0",
             "::",

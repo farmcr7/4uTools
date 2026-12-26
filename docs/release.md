@@ -19,7 +19,7 @@ The Windows executable is src-tauri/target/release/fourutools.exe. Linux CI prod
 
 ## Upgrade and release gates
 
-1. Close the prior version. Preserve the app-local metadata directory and separately protected user backups. Schema v1 initializes transactionally and rejects future versions. An unfinished operation is marked interrupted at the next start. No automatic replay. Manual tool updates require reapproval when a file changes.
+1. Close the prior version. Preserve the app-local metadata directory and separately protected user backups. Opening a v1 database upgrades it transactionally to v2. Earlier builds reject v2. Retain the pre-upgrade metadata copy for rollback. Reapprove legacy tools to pin companion files. An unfinished operation is marked interrupted at the next start. No automatic replay. Manual tool updates require reapproval when a file changes.
 2. Before a production version bump, test upgrade, database corruption handling, downgrade refusal, clean installation and removal on disposable Windows 10 and 11 machines and a Linux desktop. Confirm backups and user choices survive.
 3. Complete native MTP and multi-device QA, compatibility evidence and recovery, asynchronous cancellation boundaries, package-change testing, privacy review, accessibility review and wireless/screen verification. See [roadmap](../ROADMAP.md).
 4. Resolve first-party license authority, distribution notices, dependency review, publisher credentials and independent review of both PRs. Sign final executables and installers in a controlled environment, verify signatures and checksums, and rerun installation tests. Do not distribute these evaluation binaries.

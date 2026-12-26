@@ -4,9 +4,22 @@ export type Tool = {
   name: string;
   path: string;
   hash: string;
+  source: string;
+  license: string;
+  signed: boolean | null;
+  companions: Record<string, string>;
   version: string;
 };
 export type Settings = {
+  evidence?: {
+    manufacturer: string;
+    model: string;
+    android: string;
+    transport: string;
+    capability: string;
+    level: string;
+    environment: string;
+  }[];
   tools: Tool[];
   theme?: string;
   locale?: Locale;
@@ -27,6 +40,8 @@ export type Device = {
 };
 export type Facts = Record<string, string | number | null>;
 export type Entry = {
+  issue?: string | null;
+  count?: number | null;
   id: string;
   kind: string;
   status: string;
@@ -126,6 +141,38 @@ export function Mtp() {
     </section>
   );
 }
+function Evidence({ tool }: { tool: Tool }) {
+  const { l } = useWorkspace();
+  return (
+    <>
+      <p>
+        {l(
+          !tool.source
+            ? "renew"
+            : tool.signed == null
+              ? "noSignature"
+              : tool.signed
+                ? "signed"
+                : "untrusted",
+        )}
+      </p>
+      <code>
+        {tool.path}
+        {"\nSHA-256  "}
+        {tool.hash}
+        {"\n"}
+        {tool.source}
+        {" · "}
+        {tool.license}
+        {Object.entries(tool.companions).map(([name, hash]) => (
+          <div key={name}>
+            <bdi>{name}</bdi> {hash}
+          </div>
+        ))}
+      </code>
+    </>
+  );
+}
 export function Preferences() {
   const { l, settings, call, reload } = useWorkspace();
   const [candidate, set] = useState<Tool>();
@@ -195,28 +242,17 @@ export function Preferences() {
                 </div>
               </div>
               {tool && (
-                <details>
-                  <summary dir="ltr">{tool.version}</summary>
-                  <code>
-                    {tool.path}
-                    <br />
-                    {tool.hash}
-                    <br />
-                    {name === "scrcpy"
-                      ? "https://github.com/Genymobile/scrcpy"
-                      : name === "aapt2"
-                        ? "https://developer.android.com/tools/aapt2"
-                        : "https://developer.android.com/tools/releases/platform-tools"}
-                  </code>
-                </details>
+                <>
+                  {!tool.source && <p role="status">{l("renew")}</p>}
+                  <details>
+                    <summary dir="ltr">{tool.version}</summary>
+                    <Evidence tool={tool} />
+                  </details>
+                </>
               )}
               {candidate?.name === name && (
                 <div className="notice">
-                  <code>
-                    {candidate.path}
-                    <br />
-                    {candidate.hash}
-                  </code>
+                  <Evidence tool={candidate} />
                   <button className="primary" onClick={trust}>
                     {l("approve")}
                   </button>

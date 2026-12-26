@@ -1,4 +1,5 @@
 mod portable;
+mod trust;
 use portable::portable_count;
 mod apps;
 mod media;
@@ -44,13 +45,16 @@ fn inspect_device(target: DeviceTarget, state: State<'_, AppState>) -> Result<De
     inspect_registered_device(&state.devices, target)
 }
 
-fn native_confirm(db: &Store, action: &str, warning: &str, subject: &str) -> store::Result<()> {
+fn catalog(db: &Store) -> store::Result<Value> {
     let catalog = if db.get("locale")?.as_deref() == Some("ar") {
         include_str!("../../src/locales/ar.json")
     } else {
         include_str!("../../src/locales/en.json")
     };
-    let words: Value = serde_json::from_str(catalog).map_err(|_| "internal")?;
+    serde_json::from_str(catalog).map_err(|_| "internal")
+}
+fn native_confirm(db: &Store, action: &str, warning: &str, subject: &str) -> store::Result<()> {
+    let words = catalog(db)?;
     let title = words[action].as_str().ok_or("internal")?;
     let warning = words[warning].as_str().ok_or("internal")?;
     let answer = rfd::MessageDialog::new()
@@ -86,14 +90,28 @@ async fn approve(app: AppHandle, tool: Tool) -> store::Result<Tool> {
             .map_err(|_| "internal")?
             .take()
             .ok_or("invalid")?;
-        if t.name != tool.name || t.path != tool.path || t.hash != tool.hash {
+        if t != tool {
             return Err("invalid");
         }
+        let words = catalog(&app.state::<Store>())?;
+        let signature = words[match t.signed {
+            Some(true) => "signed",
+            Some(false) => "untrusted",
+            None => "noSignature",
+        }]
+        .as_str()
+        .ok_or("internal")?;
         native_confirm(
             &app.state::<Store>(),
             "approve",
             "trust",
-            &format!("{}\n{}", t.path.display(), t.hash),
+            &format!(
+                "{}\n{}\n{}\n{}\n{signature}",
+                t.path.display(),
+                t.hash,
+                t.source,
+                t.summary()
+            ),
         )?;
         app.state::<Queue>()
             .idle(|| t.approve(&app.state::<Store>()))
@@ -111,7 +129,7 @@ fn revoke(name: String, q: State<'_, Queue>, db: State<'_, Store>) -> store::Res
 #[tauri::command]
 fn settings(db: State<'_, Store>) -> store::Result<Value> {
     Ok(
-        json!({"tools":tools::NAMES.iter().filter_map(|k|Tool::load(&db,k).ok()).collect::<Vec<_>>(),"theme":db.get("theme")?,"locale":db.get("locale")?,"welcome":db.get("welcome")?,"backup":db.get("backup")?,"platform":std::env::consts::OS}),
+        json!({"evidence":db.evidence()?,"tools":tools::NAMES.iter().filter_map(|k|Tool::load(&db,k).ok()).collect::<Vec<_>>(),"theme":db.get("theme")?,"locale":db.get("locale")?,"welcome":db.get("welcome")?,"backup":db.get("backup")?,"platform":std::env::consts::OS}),
     )
 }
 #[tauri::command]
@@ -131,8 +149,8 @@ async fn preference(key: String, value: String, db: State<'_, Store>) -> store::
     }
 }
 #[tauri::command]
-fn history(db: State<'_, Store>) -> store::Result<Value> {
-    db.history()
+fn history(db: State<'_, Store>, backups: Option<bool>) -> store::Result<Value> {
+    db.history(backups.unwrap_or(false))
 }
 #[tauri::command]
 fn cancel(id: String, q: State<'_, Queue>) -> store::Result<()> {

@@ -19,6 +19,7 @@ export function Files({ backup }: { backup: boolean }) {
   const { ready, l, locale, run } = useWorkspace();
   const [path, setPath] = useState(""),
     [files, list] = useState<FileRow[]>(),
+    [inspected, showBackup] = useState<FileRow[]>(),
     [selected, select] = useState<string[]>([]),
     [plan, preview] = useState<Plan>(),
     [overwrite, replace] = useState(false),
@@ -67,6 +68,40 @@ export function Files({ backup }: { backup: boolean }) {
   return (
     <>
       {!backup && <Mtp />}
+      {backup && (
+        <section>
+          <div className="split">
+            <h2>{l("inspectBackup")}</h2>
+            <button
+              disabled={busy}
+              onClick={async () => {
+                wait(true);
+                showBackup(undefined);
+                const result = await run<{ items: FileRow[] }>("inspectBackup");
+                showBackup(result?.items);
+                wait(false);
+              }}
+            >
+              {l("chooseBackup")}
+            </button>
+          </div>
+          {inspected && (
+            <>
+              <p role="status">
+                {l("backupChecked")} · {formatNumber(locale, inspected.length)}
+              </p>
+              <div className="scroll">
+                {inspected.map((e) => (
+                  <div key={e.path} className="row split">
+                    <bdi>{e.path}</bdi>
+                    <span>{e.dir ? "▤" : formatNumber(locale, e.size)}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      )}
       {!ready ? (
         <NeedDevice />
       ) : (

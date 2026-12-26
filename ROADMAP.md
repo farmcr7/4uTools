@@ -19,7 +19,7 @@ The Device Center supports startup, four-second and manual discovery, English an
 - [x] Windows helper tests cover server failure, valid absence, recovery, transport changes and stale targets.
 - [x] Verify absolute socket deadlines, frame caps, bounded output, cancellation and inherited pipe cleanup on Windows.
 - [x] Run Rust and frontend checks and generate Windows x64 MSI and NSIS bundles.
-- [x] Lock dependency resolution and document tool provenance requirements. Local executable digest checks implemented. Publisher and companion verification remain open.
+- [x] Lock dependency resolution and document tool provenance requirements. Local SHA-256, adjacent component and cached Windows signature checks implemented. Publisher pinning remains open.
 - [x] Validate Linux prerequisites, shared build, process groups and packaging on Linux.
 - [ ] Test multi-device state changes on physical devices across OEMs.
 - [ ] Complete independent review of PR #1.
@@ -36,7 +36,7 @@ Deliver user-selected MTP/ADB transport discovery, browse/list/transfer, conflic
 
 ## Milestone 3 — App management and diagnostics
 
-**Partial.** Inventory and support JSON implemented. Exercise install/update/split and primary-user changes on a disposable phone. Verify log removal and screenshot restrictions.
+**Partial.** Inventory and support JSON implemented. Install/update/split and primary-user commands passed on a disposable API 34 emulator. Exercise desktop confirmation and policy handling on a test phone. Verify log removal and screenshot restrictions.
 
 Add package inventory, APK install, conservative uninstall, logcat capture, screenshots where supported, and redacted support bundle export. Introduce a risk classifier and operation history before adding any mutating app actions.
 
@@ -52,7 +52,7 @@ Integrate verified scrcpy distribution or user-installed detection after licensi
 
 ## Milestone 5 — Selective backup and restore
 
-**Partial.** One verified Pixel fixture roundtrip. Test large folders, conflicts, storage exhaustion, corrupt media and actual disconnects.
+**Partial.** One verified Pixel fixture roundtrip, offline integrity inspection and filtered history. Test large folders, conflicts, storage exhaustion, corrupt media and actual disconnects.
 
 Implement user-selected accessible-file backups with a versioned manifest, file data, checksums, metadata, and backup report. Add restore planning, destination preview, conflict choices, validation, and safe interruption behavior. Do not include private app data or claim a full-device backup.
 
@@ -88,7 +88,7 @@ Every milestone updates docs, dependency inventory, platform compatibility notes
 | Device discovery is manual only | P1 | Four-second polling added. Event-driven discovery remains follow-up |
 | Unauthorized/offline rows were called connected | P0 | M1 UI distinguishes states |
 | Dependency ranges and lockfile gaps | P1 | Exact frontend direct versions and npm/Cargo lockfiles in M1 |
-| No tool provenance/hash/signature verification | P0 before bundling/updating device tools | Local executable hashes checked. Signed provenance, sidecars and release review remain open |
+| No tool provenance/hash/signature verification | P0 before bundling/updating device tools | Local executable, adjacent DLL and scrcpy server hashes checked. Windows signature status pinned. Signed provenance and redistribution review remain open |
 | CSP permitted unused external Google Fonts origins | P1 | Removed in M1 configuration |
 | Failed discovery was treated as an empty list | P0 | Corrected: preserve last-known data, mark stale, block stale targets and renew generation on rediscovery. Only valid lists establish absence |
 

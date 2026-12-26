@@ -162,6 +162,9 @@ impl Job<'_> {
     }
     fn perform(&self) -> Result<Value> {
         let k = self.request.kind.as_str();
+        if k == "inspectBackup" {
+            return crate::files::inspect(self);
+        }
         if matches!(k, "pair" | "connect" | "disconnect") {
             return crate::android::wireless(self);
         }
@@ -175,8 +178,6 @@ impl Job<'_> {
             "plan" | "browse" | "apply" => crate::files::workflow(self),
             _ => Err("invalid"),
         }?;
-        (self.emit)("job", json!({"id":self.id,"status":"verifying"}));
-        self.refresh()?;
         Ok(value)
     }
     pub fn execute(&self) -> Result<Value> {
@@ -187,6 +188,7 @@ impl Job<'_> {
         if !matches!(
             kind,
             "plan"
+                | "inspectBackup"
                 | "browse"
                 | "apply"
                 | "packages"
@@ -205,7 +207,7 @@ impl Job<'_> {
         ) {
             return Err("invalid");
         }
-        let update = |status: &str| -> Result<()> {
+        let update = |status: &str, issue: Option<&str>, count: Option<i64>| -> Result<()> {
             let label = if kind == "apply"
                 && matches!(
                     self.request.field("mode"),
@@ -221,21 +223,30 @@ impl Job<'_> {
             {
                 return Err("invalid");
             }
-            db.job(&self.id, label, status)?;
+            db.job(&self.id, label, status, issue, count)?;
             (self.emit)("job", json!({"id":self.id,"status":status}));
             Ok(())
         };
-        update("queued")?;
+        update("queued", None, None)?;
         let result = lease.wait(&self.cancel).and_then(|_| {
-            update("running")?;
-            self.perform()
+            update("running", None, None)?;
+            let value = self.perform()?;
+            if !matches!(kind, "inspectBackup" | "pair" | "connect" | "disconnect") {
+                update("verifying", None, None)?;
+                self.refresh()?;
+            }
+            Ok(value)
         });
-        update(match result {
-            Ok(_) => "completed",
-            Err("cancelled") => "cancelled",
-            Err("stale" | "server" | "timeout") => "interrupted",
-            Err(_) => "failed",
-        })?;
+        update(
+            match result {
+                Ok(_) => "completed",
+                Err("cancelled") => "cancelled",
+                Err("stale" | "server" | "timeout") => "interrupted",
+                Err(_) => "failed",
+            },
+            result.as_ref().err().copied(),
+            result.as_ref().ok().and_then(|v| v.get("count")?.as_i64()),
+        )?;
         result
     }
 }

@@ -58,15 +58,15 @@ The planned compatibility service separates prediction from observed success. It
 
 The Backup Manager plans selection, destination, manifest, checksums, validation, and restore conflicts. A backup includes a versioned `manifest.json`, user-selected accessible files, checksums, metadata, and a backup report. Restore previews conflicts and never silently overwrites or deletes. The engine reports a backup as complete only after required checks succeed. Personal file contents remain in the user-selected backup location, not SQLite.
 
-The Tool Manager tracks approved source, version, license, checksum/signature where available, installation state, and integrity. Verify a tool before execution and do not update it while dependent operations are active. Runtime path, version and executable digest checks exist. Signed release metadata and automated updates remain open.
+The Tool Manager tracks approved source, version, license, checksum/signature where available, installation state, and integrity. Verify a tool before execution and do not update it while dependent operations are active. The trust adapter checks the executable digest, up to 128 adjacent DLLs on Windows, adjacent scrcpy server files and cached Windows signature status. Approval links record the expected upstream and license family. Signed release metadata and automated updates remain open.
 
 ### Implementation status
 
 The React shell polls every four seconds and exposes manual refresh. Rust serializes observations and returns session generations. Recovery and sideload use unknown. ADB startup remains external. The command adapter checks the loopback protocol version, approves only ADB 1.0.41, then passes `-t` or `-s`. Checks reduce but cannot eliminate races against server restarts.
 
 - `engine.rs` validates known operation kinds, generates UUIDs in the command handler, serializes up to 32 jobs and sends job/progress events. The invoking promise receives the final result. A separate exclusive application-data file lock prevents concurrent desktop sessions from resetting live jobs. This conservative process-local queue also blocks work during mirroring. File selection and approval use native dialogs. Cancellation cannot dismiss an OS picker.
-- `store.rs` opens metadata.sqlite3 in Tauri local app data. A transaction installs schema v1, rejects unknown versions and marks unfinished jobs interrupted. Settings, approved tools and operation kinds/statuses are persisted. History displays the last 100. The evidence schema reserves five scoped levels. No serial, file payload or logcat is required in the DB.
-- `files.rs` holds one backend plan with a random one-use token and target, checks conflicts again, hashes data on both sides and writes the backup report last. Native MTP operations remain under Explorer or GIO. WPD and GVFS counts are advisory.
+- `store.rs` opens metadata.sqlite3 in Tauri local app data. A transaction upgrades schema v1 to v2 via v2.sql, rejects newer versions and marks unfinished jobs interrupted. Settings, approved tools and operation states, outcome codes and item counts are persisted. Activity displays the last 100 overall or the last 100 backups and restores. About reads scoped observations from the five-level evidence table. No serial, file payload or logcat is required in the DB.
+- `files.rs` holds one backend plan with a random one-use token and target, checks conflicts again, hashes data on both sides and writes the backup report last. Host-only inspection reuses restore verification without resolving a device. Native MTP operations remain under Explorer or GIO. WPD and GVFS counts are advisory.
 - `apps.rs` restricts package changes to user 0 and checks inventory after a mutation. `android.rs` provides facts and validated wireless requests. `media.rs` supervises scrcpy with a session watcher. The file-manager launcher is deliberately detached from the managed tool runner.
 
 ## 4. Process and device lifecycle
@@ -115,7 +115,7 @@ Out of scope. Avoid platform assumptions that block future ports, but do not add
 
 ## 7. Interface contracts
 
-Native confirmation is required for executable approval, package changes and replacing files. The renderer calls named Tauri commands. `operate` accepts a constrained request envelope plus action-specific JSON, an optional target and a confirmation flag. Every device operation requires a matching live session. Pair/connect bind to typed endpoints instead. Progress and status travel through events and history. Read-only IPC errors and operation error strings map to centralized messages. A formally versioned IPC schema, independent confirmation grants for all high-impact actions and comprehensive capability evaluation are still planned.
+Native confirmation is required for executable approval, package changes, replacing files, wireless actions, diagnostic capture and screen sessions. The renderer calls named Tauri commands. `operate` accepts a constrained request envelope plus action-specific JSON, an optional target and a confirmation flag. Every device operation requires a matching live session. Pair/connect bind to typed endpoints instead. Progress and status travel through events and history. Read-only IPC errors and operation error strings map to centralized messages. A formally versioned IPC schema, independent confirmation grants for all high-impact actions and comprehensive capability evaluation are still planned.
 
 ## 7.1 Localization contract
 
