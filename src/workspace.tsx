@@ -379,6 +379,7 @@ export function Diagnostics({ facts }: { facts: Facts }) {
   const { l, device, server, run, call } = useWorkspace();
   const [logs, set] = useState(""),
     [id, show] = useState(false),
+    [details, includeFacts] = useState(true),
     [include, add] = useState(false),
     [saved, result] = useState("");
   const preview = JSON.stringify(
@@ -386,7 +387,7 @@ export function Diagnostics({ facts }: { facts: Facts }) {
       format: "4uTools/1",
       server,
       authorization: device?.state,
-      facts,
+      facts: details ? facts : undefined,
       serial: id ? device?.serial : undefined,
       logs: include ? logs : undefined,
     },
@@ -398,9 +399,13 @@ export function Diagnostics({ facts }: { facts: Facts }) {
       <p>{l("privacyWarn")}</p>
       <div className="actions">
         <button
-          onClick={async () =>
-            set((await run<string>("logs", {}, l("privacyWarn"))) || "")
-          }
+          onClick={async () => {
+            const capture = await run<string>("logs", {}, l("privacyWarn"));
+            if (capture !== undefined) {
+              add(false);
+              set(capture);
+            }
+          }}
         >
           {l("logs")}
         </button>
@@ -421,7 +426,10 @@ export function Diagnostics({ facts }: { facts: Facts }) {
             dir="auto"
             rows={8}
             value={logs}
-            onChange={(e) => set(e.target.value)}
+            onChange={(e) => {
+              add(false);
+              set(e.target.value);
+            }}
           />
           <label>
             <input
@@ -433,6 +441,14 @@ export function Diagnostics({ facts }: { facts: Facts }) {
           </label>
         </>
       )}
+      <label>
+        <input
+          type="checkbox"
+          checked={details}
+          onChange={(e) => includeFacts(e.target.checked)}
+        />
+        {l("includeFacts")}
+      </label>
       <label>
         <input
           type="checkbox"

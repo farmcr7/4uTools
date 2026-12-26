@@ -30,7 +30,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xauth xdotool dbus-x11 zenity
           bash scripts/check-linux-prereqs.sh
       - run: npm ci
       - run: npm run build
@@ -38,3 +38,16 @@ jobs:
       - run: cargo check --locked --manifest-path src-tauri/Cargo.toml
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: npm run tauri -- build --bundles ${{ matrix.bundle }} --ci -- --locked
+      - name: Check NSIS lifecycle in the disposable Windows profile
+        if: runner.os == 'Windows'
+        timeout-minutes: 12
+        env:
+          QA_RUNNER: ${{ runner.environment }}
+        shell: pwsh
+        run: ./scripts/verify-installer.ps1
+      - name: Launch the extracted Debian application on a virtual display
+        if: runner.os == 'Linux'
+        timeout-minutes: 3
+        env:
+          QA_RUNNER: ${{ runner.environment }}
+        run: dbus-run-session -- xvfb-run -a bash scripts/verify-deb.sh

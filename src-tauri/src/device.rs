@@ -239,8 +239,14 @@ fn parse_devices(output: &str) -> Result<Vec<Device>, ServerError> {
     // Reject the whole observation if even one row is ambiguous. Dropping rows
     // would turn invalid data into evidence that a known device disappeared.
     let mut devices = BTreeMap::new();
+    let mut transports = std::collections::BTreeSet::new();
     for line in output.lines() {
         let device = parse_device_line(line).ok_or(ServerError::Protocol)?;
+        if let Some(id) = &device.transport_id {
+            if !transports.insert(id.clone()) {
+                return Err(ServerError::Protocol);
+            }
+        }
         if devices.insert(device.device_id.clone(), device).is_some() {
             return Err(ServerError::Protocol);
         }
@@ -279,7 +285,10 @@ fn parse_device_line(line: &str) -> Option<Device> {
         } else if let Some(value) = field.strip_prefix("product:") {
             product = bounded_attribute(value);
         } else if let Some(value) = field.strip_prefix("transport_id:") {
-            transport_id = Some(value.parse::<u64>().ok()?.to_string());
+            if transport_id.is_some() || !value.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            transport_id = Some(value.parse::<std::num::NonZeroU64>().ok()?.to_string());
         }
     }
 
@@ -298,6 +307,7 @@ fn parse_device_line(line: &str) -> Option<Device> {
 
 fn valid_serial(serial: &str) -> bool {
     !serial.is_empty()
+        && !serial.starts_with('-')
         && serial.len() <= 256
         && serial
             .bytes()
@@ -353,6 +363,25 @@ mod tests {
                 .code,
             ErrorCode::DeviceTargetStale
         );
+    }
+
+    #[test]
+    fn rejects_ambiguous_transport_routes_and_marks_previous_devices_stale() {
+        for list in [
+            "a device transport_id:5\nb device transport_id:05",
+            "a device transport_id:1 transport_id:2",
+            "a device transport_id:0",
+            "a device transport_id:+5",
+            "-d device transport_id:1",
+        ] {
+            let registry = registry_with_authorized_device();
+            let snap = snapshot_from_observation(&registry, Ok(list.to_owned()), true, None);
+            assert_eq!(snap.observation, DiscoveryObservation::InvalidResponse);
+            assert_eq!(snap.devices.len(), 1);
+            let d = &snap.devices[0];
+            assert_eq!(d.freshness, ObservationFreshness::LastKnown);
+            assert!(registry.lock().unwrap().resolve(&target_for(d)).is_err());
+        }
     }
 
     #[test]

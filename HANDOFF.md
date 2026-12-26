@@ -104,3 +104,7 @@ Regenerated the 391-entry inventory and checked the 547 local documents. Mapped 
 
 [The expanded Android job](https://github.com/farmcr7/4uTools/actions/runs/51977738381) passed on a6d4256. A hosted Ubuntu runner exercised the Rust backend for device facts, package inventory, bounded logs, PNG capture, file browsing, transfer, backup and restore. Added a hosted-only scrcpy 5.0.1 recording test with pinned upstream checksum, explicit disposable target, no control, temporary output and decoded frame checks. No recordings are published.
 
+## R1 development · Session routing and installer tests
+
+Duplicated, zero or malformed transport IDs now invalidate the observation and preserve stale data. Recheck user package type after confirmation. A changed log selection needs new inclusion consent. Support exports can omit facts. Transfers offer fresh planning after a failure or cancellation. Added hosted Windows NSIS lifecycle and Ubuntu extracted-package startup tests. Windows passed 39 tests, formatting, all-target check, strict Clippy, TypeScript, 269 catalog keys and both installer builds. Hosted lifecycle results are recorded separately.
+

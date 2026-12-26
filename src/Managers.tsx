@@ -22,9 +22,11 @@ export function Files({ backup }: { backup: boolean }) {
     [inspected, showBackup] = useState<FileRow[]>(),
     [selected, select] = useState<string[]>([]),
     [plan, preview] = useState<Plan>(),
+    [retryMode, retry] = useState<string>(),
     [overwrite, replace] = useState(false),
     [busy, wait] = useState(false);
   async function browse(folder: string) {
+    retry(undefined);
     wait(true);
     const rows = await run<FileRow[]>("browse", { path: folder });
     if (rows) {
@@ -42,6 +44,7 @@ export function Files({ backup }: { backup: boolean }) {
   }
   async function prepare(mode: string) {
     wait(true);
+    retry(undefined);
     replace(false);
     preview(await run<Plan>("plan", { path, mode, selected }));
     wait(false);
@@ -62,6 +65,7 @@ export function Files({ backup }: { backup: boolean }) {
     );
     preview(undefined);
     if (result) await browse(path);
+    else retry(plan.mode);
     wait(false);
   }
   const conflict = plan?.items.some((e) => e.conflict);
@@ -155,6 +159,14 @@ export function Files({ backup }: { backup: boolean }) {
             </>
           ) : (
             <>
+              {retryMode && (
+                <div className="notice">
+                  <p>{l("retryNote")}</p>
+                  <button disabled={busy} onClick={() => prepare(retryMode)}>
+                    {l("retryPreview")} · {l(retryMode)}
+                  </button>
+                </div>
+              )}
               <div className="actions">
                 <button disabled={busy} onClick={() => browse(path)}>
                   {l(files ? "refresh" : "browse")}

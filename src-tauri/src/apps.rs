@@ -134,6 +134,10 @@ fn install(j: &Job) -> Result<Value> {
         }
         args.push(file.to_str().ok_or("invalid")?)
     }
+    // The target could have changed while the native confirmation was open.
+    if listed(j, &name, "-s")? || listed(j, &name, "-3")? != update {
+        return Err("restricted");
+    }
     j.progress(1, 3);
     let output = j.adb(&args, 300)?;
     if !String::from_utf8_lossy(&output)
@@ -186,6 +190,9 @@ pub fn workflow(j: &Job) -> Result<Value> {
         _ => return Err("invalid"),
     };
     j.authorize(&r.kind, "danger", name)?;
+    if !listed(j, name, "-3")? || listed(j, name, "-s")? {
+        return Err("restricted");
+    }
     let result = j.text(&["shell", "pm", cmd, "--user", "0", name])?;
     if !result.contains(if cmd == "uninstall" {
         "Success"

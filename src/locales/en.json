@@ -205,7 +205,7 @@
   "enable": "Enable",
   "disable": "Disable",
   "uninstall": "Uninstall",
-  "danger": "Only install trusted APKs. Removing apps may erase data. Changing availability can interrupt other apps. Verify the device and package.",
+  "danger": "Check the exact device and package. Only install trusted APKs. Removal may erase data. Updates can affect other profiles. Disabling an app may interrupt dependent apps.",
   "mirror": "Start scrcpy",
   "screenNote": "Requires approved scrcpy 3–5 and ADB. Audio needs Android 11+. Device policy can block input, audio or protected screens. Close the mirror window to finalize a recording. Forced cancellation may damage it.",
   "size": "Max edge (px)",
@@ -264,5 +264,8 @@
   "fixtureTransfer": "Test file transfer, backup and restore",
   "videoProbe": "Video frames in upstream scrcpy",
   "endpointWarn": "Confirm the exact IP address and port shown on your own phone. Only use a trusted network.",
-  "verifying": "Verifying"
+  "verifying": "Verifying",
+  "includeFacts": "Include device specifications and build details",
+  "retryNote": "Check for any files already copied. A new preview checks the current selection and conflicts again. Choose the local folder or files again when prompted.",
+  "retryPreview": "Create a fresh preview"
 }

@@ -1,0 +1,49 @@
+# Disposable hosted Windows user profile only. Never invoke on a developer PC.
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:QA_RUNNER -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
+    throw 'Requires a disposable hosted Windows machine'
+}
+$install = Join-Path $env:LOCALAPPDATA '4uTools'
+$data = Join-Path $env:LOCALAPPDATA 'com.fourutools.desktop'
+$db = Join-Path $data 'metadata.sqlite3'
+$client = Join-Path $install 'fourutools.exe'
+$uninstall = Join-Path $install 'uninstall.exe'
+$setups = @(Get-ChildItem -LiteralPath 'src-tauri/target/release/bundle/nsis' -Filter '*-setup.exe' -File)
+if ($setups.Count -ne 1 -or (Test-Path -LiteralPath $install) -or (Test-Path -LiteralPath $data) -or
+    (Test-Path -LiteralPath 'HKCU:\Software\fourutools\4uTools')) {
+    throw 'Expected one installer and an unused profile'
+}
+function Invoke-EvaluationInstaller([string]$Path) {
+    $child = Start-Process -FilePath $Path -ArgumentList '/S' -WindowStyle Hidden -PassThru
+    if (-not $child.WaitForExit(180000) -or $child.ExitCode -ne 0) {
+        throw 'Installer did not exit successfully'
+    }
+}
+function Test-EvaluationLaunch {
+    $process = Start-Process -FilePath $client -WindowStyle Hidden -PassThru
+    for ($i = 0; $i -lt 90; $i++) {
+        $process.Refresh()
+        if ($process.HasExited) { throw 'Application stopped during startup' }
+        if ($process.MainWindowHandle -ne 0 -and (Test-Path -LiteralPath $db)) { break }
+        Start-Sleep -Seconds 1
+    }
+    if ($process.MainWindowHandle -eq 0 -or -not $process.Responding) { throw 'Window not responding' }
+    if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(30000) -or $process.ExitCode -ne 0) {
+        throw 'Application shutdown failed'
+    }
+    if (-not (Test-Path -LiteralPath $db)) { throw 'Missing local database' }
+}
+Invoke-EvaluationInstaller $setups[0].FullName
+Test-EvaluationLaunch
+# Same-version reinstall and ordinary uninstall must preserve the metadata.
+$digest = (Get-FileHash -LiteralPath $db).Hash
+Invoke-EvaluationInstaller $setups[0].FullName
+if ((Get-FileHash -LiteralPath $db).Hash -ne $digest) { throw 'Reinstallation altered metadata' }
+Test-EvaluationLaunch
+$digest = (Get-FileHash -LiteralPath $db).Hash
+Invoke-EvaluationInstaller $uninstall
+for ($i = 0; $i -lt 30 -and (Test-Path -LiteralPath $client); $i++) { Start-Sleep -Seconds 1 }
+if ((Test-Path -LiteralPath $client) -or (Get-FileHash -LiteralPath $db).Hash -ne $digest) {
+    throw 'Uninstall left the client or changed user metadata'
+}
+Write-Output 'NSIS installed, launched, reinstalled, relaunched and uninstalled. Metadata retained.'
