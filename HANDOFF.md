@@ -1,7 +1,7 @@
 # 4uTools Handoff
 
 **Updated** 2026-12-26
-**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. Windows evaluation installers were rebuilt from 82bcd75. The disposable Android job passed a Rust roundtrip and an upstream audio/video recording probe. The extracted Debian app opened under Xvfb and SQLite integrity passed on 406f2c4. See the scoped evidence and warnings in [validation](docs/validation.md).
+**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. Windows evaluation installers from a19e45c include provisional third-party notices. The disposable Android job passed a Rust roundtrip and supervised audio/video recording on edee3e9. Refer to the [acceptance list](docs/acceptance.md) for missing evidence. See the scoped evidence and warnings in [validation](docs/validation.md).
 
 ## Current decisions
 
@@ -135,4 +135,8 @@ Three independent read-only AI passes informed the session, tool, file, backup, 
 ## R1 development · Log privacy and review notices
 
 Suppressed common sensitive log lines before IPC and kept manual review. Added a locked review packaging command, versioned source references and installed notice comparisons. The private Windows MSI file table lists the 1,706,984-byte reference text alongside LICENSE.txt. Windows passed 53 Rust tests, strict Clippy, TypeScript, 281 localization keys and the APK build-only fixture. [Android on edee3e9](https://github.com/farmcr7/4uTools/actions/runs/51985819992) exercised the real Rust screen adapter and decoded 38 video and 237 audio frames. No physical device was available. See [R1 acceptance](docs/acceptance.md) for remaining checks.
+
+## R1 development · Windows review package evidence
+
+Checked the private a19e45c installer sizes, SHA-256 digests, notice digest and versions against docs/release.md. Ubuntu on edee3e9 built its package but failed its new lifecycle probe. MSI and NSIS lifecycle passed on edee3e9. Verify the adjusted Debian name check and the installed third-party resource comparisons on the next CI run. The acceptance list tracks blocked hardware, release and review work.
 
