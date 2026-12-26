@@ -176,3 +176,7 @@ Replaced repeated path prefixes with a linear sequence of quoted shell component
 
 WiX included an older local cdylib from a shared release directory. Restricted desktop library outputs to rlib, rebuilt in a new target-specific directory and added a read-only File table check to CI and local verification. The checker rejected the superseded MSI and accepted the clean candidate with exactly the executable and both notices. Never distribute intermediate output. See [review package evidence](docs/release.md).
 
+## R1 RC1 qualification record
+
+Updated the authoritative capability table, installation and troubleshooting instructions, dependency review, qualification matrix, package evidence and owner gates for the private 0.9.0 candidate. No release approval, signing or merge.
+

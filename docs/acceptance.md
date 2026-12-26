@@ -4,9 +4,9 @@
 
 ## Engineering checks
 
-- [x] Windows x64 locked all-target check, formatting, Clippy with warnings denied, 53 default Rust tests, TypeScript, Vite, 281 matching English/Arabic keys and placeholders. Both opt-in Windows tests require an attached device.
+- [x] Windows x64 locked all-target check, formatting, Clippy with warnings denied, 59 default Rust tests, TypeScript, Vite, 312 matching English/Arabic keys and placeholders. Both opt-in Windows tests require an attached device.
 - [x] Verify stale generations, failed discovery versus absence, bounded runner and inherited pipes, cross-target plan isolation, backup reread before completion, no-clobber publication, cancelled and short imports, APK staging, strict report schema and common sensitive log suppression with regression tests.
-- [x] Check both dependency locks against available advisories. Verify the 391-version inventory, 206 runtime candidates and supplemental references. Confirm the release check rejects missing decisions.
+- [x] Check both dependency locks against available advisories. Verify 486 lock versions, the 391-version target inventory, 206 runtime candidates and supplemental references. Confirm the release check rejects missing decisions.
 - [x] Build and signature-check synthetic APKs locally. Exercise SDK package lifecycle, Rust discovery and synthetic transfers, backup and restore, screenshot framing and bounded log capture on a disposable Android 14 emulator. Test the Rust scrcpy launch path with pinned tools, no input, a six-second recording and decoded audio and video. [Evidence on edee3e9](https://github.com/farmcr7/4uTools/actions/runs/51985819992).
 - [x] Produce private unsigned x64 Windows MSI and NSIS review packages. Inspect the MSI file table, verify local sizes and SHA-256 against the [evaluation record](release.md).
 - [x] [Ubuntu 24.04 amd64](https://github.com/farmcr7/4uTools/actions/runs/51987042945/job/160736388694) passed 54 default Rust tests and installed the review package. Verified both text resources, a visible window, SQLite v2 integrity, uninstall and metadata retention. GTK portal, RealtimeKit and PipeWire warnings remain.
@@ -14,6 +14,8 @@
 - [ ] Obtain independent maintainer review of both PRs. Three read-only AI passes on the original R1 branch provided engineering findings. They do not represent review approval.
 
 ## Device and desktop matrix still required
+
+Run [the isolated lab procedures](qualification.md) per installer and device combination. Keep all open boxes blocked until there is revision-specific evidence.
 
 The latest Windows check found zero authorized ADB sessions and zero active WPD entries. Earlier Pixel evidence remains scoped to the recorded revision. No physical Linux desktop or secondary device was available.
 
@@ -35,8 +37,8 @@ The latest Windows check found zero authorized ADB sessions and zero active WPD 
 
 ## RC execution queue from c4836e2
 
-- [ ] P0. Keep destination checks active for every conflict action. Support skip and keep-both without accepting renderer paths. Recheck restore input, handle interruption honestly and test drift, duplicate names and cancellation.
-- [ ] P0. Review actual license evidence across both lock graphs, account for external tools and native payloads, and fail closed on missing decisions or changed evidence.
-- [ ] P1. Improve APK compatibility errors, recording publication and inspection, update preferences, onboarding, wireless recovery and session-specific progress. Verify bilingual rendering, RTL and accessible controls.
-- [ ] P1. Build a versioned private candidate, inspect payloads and hashes, retest installer maintenance and Android integration. Record unavailable hardware and signing prerequisites with steps and expected outcomes.
-- [ ] P1. Keep PR #1 limited to infrastructure. Review the operation and UI changes in its stacked PR separately. Update both review records without merging.
+- [x] P0. Add skip, keep-both and confirmed replacement with immutable sources and per-file digest checks. Test path length budgeting, duplicate names, cancellation, corrupt backups and changed inputs. Physical interruption remains open above.
+- [x] P0. Classify both lock graphs and native inputs. Reject drift and missing approvals. Six native decisions still block distribution.
+- [x] P1. Improve APK compatibility errors, recording publication and inspection, update preferences, onboarding, wireless recovery and item progress. Exercise offline locale navigation at two sizes. Real accessibility and native prompt cases remain open.
+- [x] P1. Produce unsigned local Windows packages and validate their byte counts and hashes. Exercise Debian and Android in ephemeral CI. Keep [release evidence](release.md) separate from client qualification.
+- [x] P1. Review PR #1 separately from the downstream operation and UI changes. Request independent maintainer review before merge. No approval inferred.

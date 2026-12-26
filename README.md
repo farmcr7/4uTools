@@ -4,10 +4,12 @@
 
 ## Project status
 
-[R1 development](https://github.com/farmcr7/4uTools/pull/2) is stacked on [Milestone 1](https://github.com/farmcr7/4uTools/pull/1). This unsigned build is for review. It includes a bilingual device workspace, shared-file transfers, selective backups and offline inspection, app management, scrcpy integration, diagnostics and wireless setup. Review [validation and limitations](docs/validation.md) before use. The original project code is available under the [MIT License](LICENSE), copyright 2026 4uTools contributors. Third-party components retain their own terms.
+[R1 development](https://github.com/farmcr7/4uTools/pull/2) is stacked on [Milestone 1](https://github.com/farmcr7/4uTools/pull/1). Version 0.9.0 is a private, unsigned R1 review candidate. Redistribution, client qualification and signing are pending. It includes a bilingual device workspace, shared-file transfers, selective backups and offline inspection, app management, scrcpy integration, diagnostics and wireless setup. Review [validation and limitations](docs/validation.md) before use. The original project code is available under the [MIT License](LICENSE), copyright 2026 4uTools contributors. Third-party components retain their own terms.
 
 - [Install and operate 4uTools](docs/guide.md)
-- [Development release notes](docs/release.md)
+- [Review package checksums and installation](docs/release.md)
+- [Acceptance gates](docs/acceptance.md) and [physical qualification procedure](docs/qualification.md)
+- [Third-party terms and outstanding approvals](docs/notices.md)
 - [Third-party notices](docs/notices.md)
 - [R1 acceptance record](docs/acceptance.md)
 
@@ -22,6 +24,10 @@
 - [AI workflow](AI_WORKFLOW.md) — collaboration model and repository work rules.
 - [Changelog](CHANGELOG.md) — meaningful product, architecture, and security changes.
 - [Agent instructions](AGENTS.md) — concise rules for coding agents.
+
+## Checking the candidate
+
+Use a disposable x64 client for installer work. Windows requires a preinstalled Microsoft WebView2 Runtime. Follow the [operator guide](docs/guide.md) for user-supplied Android tools, permissions and troubleshooting. Run `npm run test:ui` after the production build with Chrome or Edge installed. For private review packages use `npm run package:review -- --target x86_64-pc-windows-msvc --bundles nsis,msi --ci -- --locked` on Windows or `npm run package:review -- --bundles deb --ci -- --locked` on Linux. Plain development bundles omit the review notices. No production download is authorized.
 
 ## Platform and Android limitations
 

@@ -135,3 +135,11 @@ Maintain a dependency bill of materials with versions, hashes, source URLs, lice
 4. Verify scrcpy process lifecycle, audio capability reporting, and packaged binary licensing.
 5. Decide whether product-owned MTP session management is worth the native API/dependency cost.
 
+## 0.9.0 review boundaries
+
+A device-bound plan owns the preview token, path roots, expected digests and transfer direction. Rust derives alternate names from the token. Skip removes conflicting files from the execution set. Replacement preserves expected prior digests. Native consent precedes destination preflight, with per-file rechecks before publication. Link checks traverse quoted components in order from /sdcard. Stat groups are limited by argument bytes and count. Item progress does not estimate bytes or time. Files already published survive subsequent failures.
+
+Screen Studio writes an adjacent temporary MKV. Publication requires successful exit, recognizable Matroska framing, a current session and a no-replace destination. A separate local operation lets a native picker supply an existing recording for framing and SHA-256 checks. SQLite quick_check precedes migration. Stable and preview settings display manual GitHub references and never download code. Tool rechecks validate stored executable and companion digests without a version probe.
+
+The private packaging path includes both first-party and runtime notices. See [native decisions](docs/licenses/native.json) and [release evidence](docs/release.md). Upgrade fixtures vary packaging metadata with the same executable. They cannot exercise old application logic.
+

@@ -62,7 +62,7 @@ Implement user-selected accessible-file backups with a versioned manifest, file 
 
 **Open.** The maintainer approved MIT for first-party code. [Release gates](docs/release.md) include Windows client and MSI QA, independent security and licensing review, signing and manual update verification.
 
-Windows Server 2022 NSIS and MSI installation, same-version reinstall or repair, launch and removal retained metadata in CI. Ubuntu 24.04 now exercises installation, Xvfb startup, SQLite integrity and removal with retained metadata. The review packaging command checks the dependency inventory and includes provisional runtime references. Remaining work includes a signed Windows installer, Linux package channel, final payload clearance, update validation, crash-safe settings migrations, accessibility review, docs/help content, and clean install/upgrade/uninstall flows.
+Windows Server 2022 NSIS and MSI installation, same-version reinstall or repair, launch and removal retained metadata in CI. Ubuntu 24.04 now exercises installation, Xvfb startup, SQLite integrity and removal with retained metadata. The review packaging command checks the dependency inventory and includes 206 runtime notice sets and installer texts. RC1 records all 486 lock versions, enforces notice drift checks, requires preinstalled WebView2, rejects Windows installer downgrade by configuration and adds same-payload version fixtures. Final native obligations are tracked in [notices](docs/notices.md). Remaining work includes a signed Windows installer, Linux package channel, final payload clearance, update validation, crash-safe settings migrations, accessibility review, docs/help content, and clean install/upgrade/uninstall flows.
 
 **Exit:** release gates in [SPEC.md](SPEC.md) met; security review complete; known compatibility limitations published.
 
@@ -75,6 +75,10 @@ Windows Server 2022 NSIS and MSI installation, same-version reinstall or repair,
 ## Cross-cutting work
 
 Every milestone updates docs, dependency inventory, platform compatibility notes, and security decisions. Maintain CI for Windows and Linux from the first implementation milestone. Hardware coverage must include different OEM USB stacks, Android API levels, authorization states, and multiple attached devices. Avoid claims of universal behavior based on emulator-only results.
+
+## RC1 follow-through
+
+Implemented in 0.9.0 for review are explicit conflict policies, bounded path expansion, temporary recording publication, offline recording inspection, tool digest recheck, APK error mapping, persistent manual channel selection, first-run guidance, database quick checks and offline bilingual navigation tests. Desktop interaction, hard cancellation of blocking provider calls, real file interruption recovery, physical MTP scope, native supply-chain evidence and cross-platform qualification remain open. Use the [acceptance record](docs/acceptance.md) and [lab procedure](docs/qualification.md) before setting release status.
 
 ## Audit remediation mapping
 

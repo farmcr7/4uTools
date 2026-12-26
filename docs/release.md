@@ -1,25 +1,37 @@
-# 0.1.0 development evaluation · R1 scope
+# 0.9.0 private candidate · R1 RC1
 
-**Not release-ready.** This is an unsigned internal review build of the R1 work. It retains the development version shared by Cargo, Tauri and npm. No public release, tag, repository merge, remote binary upload or production signing was performed.
+**Not release-ready.** This is an unsigned internal review build of the R1 work. It reserves 1.0.0 for a qualified release and uses a numeric pre-1.0 version across Cargo, Tauri, npm and both installer formats. No public release, tag, repository merge, remote binary upload or production signing was performed.
 
 ## Changes since M1
 
 The device list now polls a local server. Failed observations preserve prior data and invalidate targeting. The desktop includes a bilingual navigation shell, native tool and file selection, local metadata, operation history, shared-storage transfers, verified selective backups, package queries and guarded changes, Screen Studio, support JSON and explicit wireless endpoints. See the [operator guide](guide.md), [test record](validation.md), [security model](../SECURITY.md) and [notices](notices.md).
 
+RC1 adds batch conflict choices, command sizing, authenticated-session checks at recording publication, offline recording inspection, tool rechecks, APK compatibility errors, guided setup and wireless recovery, database quick checks, and bilingual navigation tests. Hardware evidence from earlier revisions is historical. See [lab qualification](qualification.md).
+
 ## Local build outputs
 
-The Windows packages from code revision a19e45ccce93a0f476d53fefa7b9cf579fd890f4 were inspected locally. These SHA-256 values identify the unsigned files from this build only. Installer timestamps can vary on rebuild.
+Use only the target-specific directory below. Intermediate 0.9.0 installers in the default Windows release directory are superseded. The MSI there includes a stale DLL. The current File table check rejects it.
 
-| Under src-tauri/target/release/bundle | Bytes | SHA-256 |
+The Windows packages from code revision 61bc3c199c88e3221fda98572fb33e2b7c2cd8fd were inspected locally. These SHA-256 values identify the unsigned files from this build only. Installer timestamps can vary on rebuild.
+
+| Under src-tauri/target/x86_64-pc-windows-msvc/release/bundle | Bytes | SHA-256 |
 |---|---:|---|
-| nsis/4uTools_0.1.0_x64-setup.exe | 3018664 | `be4739814ac59bbcd747641f7602b45ed83e51e3913292d2d522601e43eb54b5` |
-| msi/4uTools_0.1.0_x64_en-US.msi | 5259264 | `dc603017abb328cdc6eee7655892a495d284e8826d4bccbb99cf434b9d3f409a` |
+| nsis/4uTools_0.9.0_x64-setup.exe | 4195747 | `8ac8eac9ecedf89142bada1b8ba88ee300122d9c97b471e9fceb72c50a3e97ef` |
+| msi/4uTools_0.9.0_x64_en-US.msi | 4345856 | `ed2a7b924dd99451457ad6d567c4c611d80e3733f443406379d4d7f481e5a0e0` |
 
-Use `npm run package:review -- --bundles nsis,msi --ci -- --locked` for the evaluation configuration. It includes a provisional THIRD-PARTY-NOTICES.txt covering 206 possible runtime versions. The local notice SHA-256 is `70b2c504fc7e073438cc718ec3b00548547bf4745546aa95a5448ec13f1de06e`. The MSI table lists the application, its library and both text resources. No redistribution clearance is implied.
+Use `npm run package:review -- --target x86_64-pc-windows-msvc --bundles nsis,msi --ci -- --locked` for the evaluation configuration. It includes a provisional THIRD-PARTY-NOTICES.txt covering 206 possible runtime versions. The local notice SHA-256 is `dc6175cd17677bd625ae500469cd79e18337912827c4dcb5e3e22ffe928f2f8e`. The MSI table lists only the application and both text resources. No redistribution clearance is implied.
 
-Run `node scripts/check-evaluation.mjs` at the repository root with these local installers present to verify the recorded byte counts, SHA-256 digests, tracked application inputs and version agreement across npm, Cargo and Tauri. A different local build may have different bytes. This check provides no publisher authentication.
+Use PowerShell 7 (pwsh) with local script execution permitted. Run `node scripts/check-evaluation.mjs` at the repository root with these local installers present to verify the recorded byte counts, SHA-256 digests, tracked application inputs and version agreement across npm, Cargo and Tauri. A different local build may have different bytes. This check provides no publisher authentication.
 
-The Windows executable is src-tauri/target/release/fourutools.exe. Linux CI produces a .deb in the runner workspace, with no public artifact retention. [Ubuntu 24.04](https://github.com/farmcr7/4uTools/actions/runs/51987042945/job/160736388694) installed it, checked both notice files, opened a visible window under Xvfb, verified SQLite and removed the package with metadata intact. See [R1 acceptance](acceptance.md) for limitations.
+Local inputs included Windows 11 Pro x64, rustc 1.100.1, Node 26.13.1, npm 11.20.0, Tauri CLI 2.13.1, WiX 3.14.1 and NSIS 3.13. Start with a clean checkout, npm ci and the committed locks. Run the package command above. Verify local hashes using Get-FileHash. The changelog and PR record identify later documentation and CI changes. These builds do not claim bit-for-bit reproducibility.
+
+## Installation in an isolated lab
+
+1. Confirm the build source, hashes and authorization. On Windows preinstall Microsoft WebView2 Runtime from Microsoft. Setup skips fetching it. In a fresh VM use either the NSIS setup or `msiexec /i 4uTools_0.9.0_x64_en-US.msi` from its folder. Do not mix formats in one profile. Respect OS warnings. Open 4uTools, verify Settings and About, then exit. Use Installed apps for removal.
+2. On Ubuntu follow [Linux prerequisites](linux-development.md). Build with `npm run package:review -- --bundles deb --ci -- --locked`. From the bundle/deb directory inspect the single deb with `dpkg-deb --info ./*.deb` and `sha256sum ./*.deb`. Use `sudo apt install ./*.deb`, launch `fourutools` as a regular desktop user and remove it using the package name in the control metadata. Keep application data separate. Hosted checks retain no binary.
+3. See [troubleshooting](guide.md) for missing tools, device permissions and recovery. No system driver installation, automatic app update, standalone Android tools or automatic metadata rollback is provided.
+
+The Windows executable is src-tauri/target/x86_64-pc-windows-msvc/release/fourutools.exe. Linux CI produces a .deb in the runner workspace, with no public artifact retention. Earlier [Ubuntu 24.04](https://github.com/farmcr7/4uTools/actions/runs/51987042945/job/160736388694) installed it, checked both notice files, opened a visible window under Xvfb, verified SQLite and removed the package with metadata intact. See [R1 acceptance](acceptance.md) for limitations.
 
 ## Upgrade and release gates
 
