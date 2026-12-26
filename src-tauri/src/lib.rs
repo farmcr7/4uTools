@@ -3,6 +3,7 @@ mod android;
 mod device;
 mod engine;
 mod errors;
+mod files;
 mod process;
 mod store;
 mod tools;
@@ -125,6 +126,7 @@ pub fn run() {
             app.manage(Store::open(&dir.join("metadata.sqlite3")).map_err(std::io::Error::other)?);
             Ok(())
         })
+        .manage(files::Plans::default())
         .manage(Queue::default())
         .manage(Pending::default())
         .manage(AppState::default())

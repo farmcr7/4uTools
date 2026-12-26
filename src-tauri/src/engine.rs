@@ -156,6 +156,7 @@ impl Job {
         self.refresh()?;
         let value = match k {
             "facts" => crate::android::facts(self),
+            "plan" | "browse" | "apply" => crate::files::workflow(self),
             _ => Err("invalid"),
         }?;
         self.refresh()?;
@@ -166,11 +167,23 @@ impl Job {
         let q = self.app.state::<Queue>();
         let lease = q.enter(&self.id, &self.cancel)?;
         let kind = self.request.kind.as_str();
-        if !matches!(kind, "facts" | "pair" | "connect" | "disconnect") {
+        if !matches!(
+            kind,
+            "plan" | "browse" | "apply" | "facts" | "pair" | "connect" | "disconnect"
+        ) {
             return Err("invalid");
         }
         let update = |status: &str| -> Result<()> {
-            db.job(&self.id, kind, status)?;
+            let label = if kind == "apply"
+                && matches!(
+                    self.request.field("mode"),
+                    Ok("backup" | "restore" | "pull" | "push" | "folder")
+                ) {
+                self.request.field("mode")?
+            } else {
+                kind
+            };
+            db.job(&self.id, label, status)?;
             let _ = self.app.emit("job", json!({"id":self.id,"status":status}));
             Ok(())
         };
