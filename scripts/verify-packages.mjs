@@ -19,7 +19,8 @@ const sdk = process.env.ANDROID_HOME;
 const target = process.env.FOURUTOOLS_TEST_EMULATOR;
 const buildOnly = process.argv.includes("--build-only");
 const keepApks = process.argv.includes("--keep-apks");
-if (keepApks && !buildOnly) throw Error("Use --keep-apks only with --build-only");
+if (keepApks && !buildOnly)
+  throw Error("Use --keep-apks only with --build-only");
 if (!sdk || (!buildOnly && !/^emulator-\d+$/.test(target || "")))
   throw Error("Select the disposable emulator only");
 const suffix = process.platform === "win32" ? ".exe" : "";
@@ -163,7 +164,10 @@ try {
     for (const file of [base, update, splitBase, split]) {
       copyFileSync(file, join(dest, basename(file)), constants.COPYFILE_EXCL);
     }
-    console.log("Four QA APKs in the OS temporary directory under", basename(dest));
+    console.log(
+      "Four QA APKs in the OS temporary directory under",
+      basename(dest),
+    );
   }
   if (!buildOnly)
     try {

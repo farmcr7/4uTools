@@ -1,7 +1,7 @@
 # 4uTools Handoff
 
 **Updated** 2026-12-26
-**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. Windows evaluation installers from a19e45c include provisional third-party notices. On cd65d5e all three installer probes passed, including installed notice comparisons. The Android emulator passed the Rust roundtrip and supervised recording. Physical validation and third-party clearance remain open. Refer to the [acceptance list](docs/acceptance.md) for missing evidence. See the scoped evidence and warnings in [validation](docs/validation.md).
+**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. 0.9.0 review installers target code 805a98b. Run node scripts/check-evaluation.mjs on the original builder. See [qualification procedures](docs/qualification.md) before connecting lab devices. Physical validation and third-party clearance remain open. Refer to the [acceptance list](docs/acceptance.md) for missing evidence. See the scoped evidence and warnings in [validation](docs/validation.md).
 
 ## Current decisions
 
@@ -32,7 +32,7 @@
 
 ## Immediate next actions
 
-1. Complete independent review of M1 and the stacked R1 branch. Preserve history and do not merge without approval.
+1. Obtain independent maintainer review of M1 and the stacked R1 branch. Preserve history and do not merge without approval.
 2. Repeat the physical Pixel checks after reconnecting a test phone. Exercise desktop package prompts on a disposable phone, plus physical multi-device, multi-OEM, wireless, MTP and Linux desktop validation. Exercise screen controls, audio and recording with non-sensitive content.
 3. Close the [remaining roadmap gates](ROADMAP.md), including in-app MTP parity, cancellation/partial-write recovery, evidence mapping, dependency and provenance review, licensing, installation/upgrade and signing.
 
@@ -151,4 +151,8 @@ Checked the private a19e45c installer sizes, SHA-256 digests, notice digest and 
 ## R1 development · Bound ADB path expansion
 
 Replaced repeated path prefixes with a linear sequence of quoted shell components and byte-budgeted stat groups. Added a depth and quoting regression, an emulator download conflict exercise and opt-in retention of four signed no-code APKs for manual dialog QA. Rebuilt both unsigned review installers. Windows passed 59 default Rust tests with two opt-in tests skipped, including all eight file unit tests. No current physical phone attached.
+
+## R1 development · Require a clean MSI payload
+
+WiX included an older local cdylib from a shared release directory. Restricted desktop library outputs to rlib, rebuilt in a new target-specific directory and added a read-only File table check to CI and local verification. The checker rejected the superseded MSI and accepted the clean candidate with exactly the executable and both notices. Never distribute intermediate output. See [review package evidence](docs/release.md).
 

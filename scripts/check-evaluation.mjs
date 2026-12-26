@@ -89,7 +89,25 @@ const files = [
   "msi/4uTools_" + version + "_x64_en-US.msi",
 ];
 for (const file of files) {
-  const data = readFileSync(join("src-tauri/target/release/bundle", file));
+  const path = join(
+    "src-tauri/target/x86_64-pc-windows-msvc/release/bundle",
+    file,
+  );
+  if (file.endsWith(".msi")) {
+    execFileSync(
+      "pwsh.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-File",
+        "scripts/check-msi.ps1",
+        "-Path",
+        path,
+      ],
+      { stdio: "inherit" },
+    );
+  }
+  const data = readFileSync(path);
   const digest = createHash("sha256").update(data).digest("hex");
   const expected = ["", file, data.length, "`" + digest + "`", ""]
     .join(" | ")

@@ -172,3 +172,7 @@ Checked the private a19e45c installer sizes, SHA-256 digests, notice digest and 
 
 Replaced repeated path prefixes with a linear sequence of quoted shell components and byte-budgeted stat groups. Added a depth and quoting regression, an emulator download conflict exercise and opt-in retention of four signed no-code APKs for manual dialog QA. Rebuilt both unsigned review installers. Windows passed 59 default Rust tests with two opt-in tests skipped, including all eight file unit tests. No current physical phone attached.
 
+## R1 development · Require a clean MSI payload
+
+WiX included an older local cdylib from a shared release directory. Restricted desktop library outputs to rlib, rebuilt in a new target-specific directory and added a read-only File table check to CI and local verification. The checker rejected the superseded MSI and accepted the clean candidate with exactly the executable and both notices. Never distribute intermediate output. See [review package evidence](docs/release.md).
+

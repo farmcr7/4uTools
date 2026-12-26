@@ -21,6 +21,9 @@ if ($setups.Count -ne 1 -or (Test-Path -LiteralPath $install) -or (Test-Path -Li
     throw 'Expected one installer and an unused profile'
 }
 $candidate = $setups[0].FullName
+if ($Format -eq 'msi') {
+    & "$PSScriptRoot/check-msi.ps1" -Path $candidate
+}
 $candidateHash = (Get-FileHash $candidate).Hash
 Write-Output "Candidate $($setups[0].Name) $($setups[0].Length) bytes SHA256 $candidateHash"
 $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
