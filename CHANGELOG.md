@@ -112,3 +112,7 @@ The runner created an AVD that the emulator could not find. Pin ANDROID_AVD_HOME
 
 Added Windows cached Authenticode status, DLL and scrcpy server digests, expected upstream references, native confirmations for wireless and capture operations, Matroska header validation, SQLite v2 migration, offline backup verification, filtered history and scoped evidence in About. Legacy tool approvals require renewal. The Windows suite passed 38 tests, formatting, all-target check, strict Clippy, TypeScript, Vite, 266 translation keys and both dependency audits. Physical reruns failed the presence checks with zero devices on ADB and WPD. Reconnect a dedicated test device before repeating. The [API 34 emulator contract](https://github.com/farmcr7/4uTools/actions/runs/51976568208) passed the package lifecycle. Extended CI to run the Rust transfer and diagnostic probes on the disposable emulator.
 
+## R1 development · Android job environment
+
+The first expanded job stopped before SDK provisioning because IMAGE was scoped to the new compile step. Moved the image identifier to job scope and expanded pull request paths to include backend changes. The failure occurred before the test probe.
+
