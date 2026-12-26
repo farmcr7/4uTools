@@ -4,7 +4,7 @@
 
 ## Engineering checks
 
-- [x] Windows x64 locked all-target check, formatting, Clippy with warnings denied, 59 default Rust tests, TypeScript, Vite, 312 matching English/Arabic keys and placeholders. Both opt-in Windows tests require an attached device.
+- [x] Windows x64 locked all-target check, formatting, Clippy with warnings denied, 62 default Rust tests, TypeScript, Vite, 312 matching English/Arabic keys and placeholders. Both opt-in Windows tests require an attached device.
 - [x] Verify stale generations, failed discovery versus absence, bounded runner and inherited pipes, cross-target plan isolation, backup reread before completion, no-clobber publication, cancelled and short imports, APK staging, strict report schema and common sensitive log suppression with regression tests.
 - [x] Check both dependency locks against available advisories. Verify 486 lock versions, the 391-version target inventory, 206 runtime candidates and supplemental references. Confirm the release check rejects missing decisions.
 - [x] Build and signature-check synthetic APKs locally. Exercise SDK package lifecycle, Rust discovery and synthetic transfers, backup and restore, screenshot framing and bounded log capture on a disposable Android 14 emulator. Test the Rust scrcpy launch path with pinned tools, no input, a six-second recording and decoded audio and video. [Evidence on edee3e9](https://github.com/farmcr7/4uTools/actions/runs/51985819992).

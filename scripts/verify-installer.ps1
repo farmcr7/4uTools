@@ -23,7 +23,13 @@ if ($setups.Count -ne 1 -or (Test-Path -LiteralPath $install) -or (Test-Path -Li
 $candidate = $setups[0].FullName
 if ($Format -eq 'msi') {
     & "$PSScriptRoot/check-msi.ps1" -Path $candidate
+} else {
+    $template = Get-Content -Raw -LiteralPath 'src-tauri/target/release/nsis/x64/installer.nsi'
+    if (!$template.Contains('!define ALLOWDOWNGRADES "false"') -or !$template.Contains('$(silentDowngrades)')) {
+        throw 'Missing NSIS downgrade policy'
+    }
 }
+$exeHash = (Get-FileHash -LiteralPath 'src-tauri/target/release/fourutools.exe').Hash
 $candidateHash = (Get-FileHash $candidate).Hash
 Write-Output "Candidate $($setups[0].Name) $($setups[0].Length) bytes SHA256 $candidateHash"
 $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
@@ -38,6 +44,7 @@ function Assert-InstalledVersion([string]$Expected) {
     } else {
         'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
     }
+    if ((Get-FileHash -LiteralPath $client).Hash -ne $exeHash) { throw 'Installed executable differs from candidate' }
     $entries = @(Get-ItemProperty -Path $keys | Where-Object DisplayName -eq '4uTools')
     if ($entries.Count -ne 1 -or $entries[0].DisplayVersion -ne $Expected) { throw "Expected installed version $Expected" }
 }
@@ -55,9 +62,16 @@ function Invoke-EvaluationInstaller([string]$Path, [switch]$Repair, [switch]$Rej
         }
         $Path = Join-Path $env:SystemRoot 'System32\msiexec.exe'
     }
+    if ($Reject -and $Format -eq 'msi') {
+        $log = Join-Path $env:RUNNER_TEMP 'fourutools-downgrade.log'
+        $arguments += " /L*v `"$log`""
+    }
     $child = Start-Process -FilePath $Path -ArgumentList $arguments -WindowStyle Hidden -PassThru
     if (-not $child.WaitForExit(180000)) { throw 'Installer exceeded deadline' }
     if ($Reject) {
+        if ($Format -eq 'msi' -and !(Select-String -Quiet -LiteralPath $log -Pattern 'WIX_DOWNGRADE_DETECTED property')) {
+            throw 'Windows Installer did not detect the higher installed version'
+        }
         $allowed = if ($Format -eq 'msi') { 1603,1638 } else { 1,2 }
         if ($child.ExitCode -notin $allowed) { throw "Unexpected downgrade result $($child.ExitCode)" }
     } elseif ($child.ExitCode -ne 0) { throw "Installer failed $($child.ExitCode)" }
@@ -85,7 +99,7 @@ Assert-InstalledVersion $version
 Invoke-EvaluationInstaller $old -Reject
 Assert-InstalledVersion $version
 if ((Get-FileHash -LiteralPath $db).Hash -ne $digest) { throw 'Version changes altered metadata' }
-Write-Output "$Format package upgrade and downgrade refusal checked with same-payload fixture."
+Write-Output "$Format upgrade succeeded and the older fixture failed. Version and installed executable stayed intact."
 if ((Get-FileHash -LiteralPath (Join-Path $install 'LICENSE.txt')).Hash -ne (Get-FileHash -LiteralPath 'LICENSE').Hash) {
     throw 'Installed first-party license does not match the repository'
 }
@@ -96,6 +110,7 @@ Test-EvaluationLaunch
 # Same-version reinstall and ordinary uninstall must preserve the metadata.
 $digest = (Get-FileHash -LiteralPath $db).Hash
 Invoke-EvaluationInstaller $candidate -Repair
+Assert-InstalledVersion $version
 if ((Get-FileHash -LiteralPath $db).Hash -ne $digest) { throw 'Reinstallation altered metadata' }
 Test-EvaluationLaunch
 $digest = (Get-FileHash -LiteralPath $db).Hash

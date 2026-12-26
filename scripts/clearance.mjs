@@ -175,14 +175,18 @@ if (process.argv.includes("--release")) {
     "WebView2LoaderStatic.lib",
     "WiX",
   ]);
-  for (const entry of Object.values(native)) {
+  const external = new Set(["Android tools", "System libraries"]);
+  for (const [name, entry] of Object.entries(native)) {
+    assert.equal(
+      entry.status === "external",
+      external.has(name),
+      "Review bundling scope for " + name,
+    );
     assert.ok(
       entry.component &&
         entry.conditions &&
         entry.source?.startsWith("https://"),
     );
-    if (entry.status === "approved")
-      assert.ok(entry.reviewer && entry.evidence);
   }
   const pending = Object.entries(native).filter(
     ([, v]) => !["external", "conditional", "approved"].includes(v.status),
@@ -198,5 +202,31 @@ if (process.argv.includes("--release")) {
       ),
     );
     process.exitCode = 1;
+  } else {
+    // All three private artifacts must be available together to the reviewer.
+    const expectedFiles = ["setup.exe", "installer.msi", "desktop.deb"];
+    const actual = Object.fromEntries(
+      expectedFiles.map((name) => [
+        name,
+        digest(readFileSync(dir + "final/" + name)),
+      ]),
+    );
+    for (const entry of Object.values(native)) {
+      for (const key of ["reviewer", "evidence"])
+        assert.ok(
+          typeof entry[key] === "string" && entry[key].trim().length > 0,
+          "Missing native review record",
+        );
+      assert.deepEqual(
+        entry.artifacts,
+        actual,
+        "Review does not cover these exact packages",
+      );
+      assert.equal(
+        entry.notices,
+        digest(material),
+        "Review does not cover these notices",
+      );
+    }
   }
 }
