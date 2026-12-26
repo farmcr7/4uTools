@@ -166,3 +166,7 @@ Resolved native prompt examples after skip and keep-both, preflighted directory 
 
 Both Windows jobs on 8f9e01b rejected a comparison against the restored unbundled executable. The verifier now computes the expected format marker in memory and checks the full digest. The extracted local MSI matched exactly and failed comparison with the NSIS expectation. The application and installer inputs are unchanged. See PR #2 for the corrected hosted run.
 
+## R1 development · Windows verifier syntax check
+
+Removed a duplicate script block introduced in 6373d25 while editing the payload hash guard. PowerShell parsing passed and the net verifier diff against 8f9e01b now only changes the expected digest source and validates its shape. No application or payload changes.
+
