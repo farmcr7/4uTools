@@ -83,11 +83,13 @@ export function NeedDevice() {
     <section>
       <h2>
         {device
-          ? l(
-              device.freshness === "current"
-                ? "device." + device.state
-                : "device.lastKnown",
-            )
+          ? device.state === "authorized" && device.freshness === "current"
+            ? l("setupAdb")
+            : l(
+                device.freshness === "current"
+                  ? "device." + device.state
+                  : "device.lastKnown",
+              )
           : l("device.waiting")}
       </h2>
       <p>{l("adbHelp")}</p>
@@ -125,17 +127,13 @@ export function Mtp() {
   );
 }
 export function Preferences() {
-  const { l, settings, call, reload, ask } = useWorkspace();
+  const { l, settings, call, reload } = useWorkspace();
   const [candidate, set] = useState<Tool>();
   async function select(name: string, custom: boolean) {
     set(await call<Tool>("candidate", { name, custom }));
   }
   async function trust() {
-    if (
-      !candidate ||
-      !(await ask(l("trust") + "\n" + candidate.path + "\n" + candidate.hash))
-    )
-      return;
+    if (!candidate) return;
     await call("approve", { tool: candidate });
     set(undefined);
     await reload();
@@ -178,6 +176,16 @@ export function Preferences() {
               <div className="split">
                 <strong dir="ltr">{name}</strong>
                 <div className="actions">
+                  {tool && (
+                    <button
+                      onClick={async () => {
+                        await call("revoke", { name });
+                        await reload();
+                      }}
+                    >
+                      {l("revoke")}
+                    </button>
+                  )}
                   <button onClick={() => select(name, false)}>
                     {l("detect")}
                   </button>

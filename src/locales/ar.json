@@ -236,5 +236,13 @@
   "experimental": "تجريبي",
   "unknown": "غير معروف",
   "ops": "تفاصيل الاتصال",
-  "pathHint": "اختر مجلد النسخة نفسه واحتفظ بملفاتها والتقارير معًا."
+  "pathHint": "اختر مجلد النسخة نفسه واحتفظ بملفاتها والتقارير معًا.",
+  "setupAdb": "اعتمد ADB لاستخدام أدوات الجهاز",
+  "short.authorized": "مصرّح",
+  "short.unauthorized": "بانتظار الموافقة",
+  "short.offline": "غير متصل",
+  "short.bootloader": "محمّل الإقلاع",
+  "short.unknown": "غير معروف",
+  "short.disconnected": "انقطع الاتصال",
+  "revoke": "إلغاء الاعتماد"
 }

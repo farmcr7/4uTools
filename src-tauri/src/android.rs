@@ -91,7 +91,12 @@ pub fn wireless(j: &Job) -> Result<Value> {
     )?;
     let msg = String::from_utf8_lossy(&out);
     if k == "pair" {
-        return if msg.starts_with("Successfully paired to ") {
+        return if msg
+            .trim()
+            .trim_start_matches("Enter pairing code: ")
+            .trim_start()
+            .starts_with("Successfully paired to ")
+        {
             Ok(Value::Null)
         } else {
             Err("verify")

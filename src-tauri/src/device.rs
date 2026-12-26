@@ -402,6 +402,17 @@ mod tests {
     }
 
     #[test]
+    fn authorization_loss_permanently_invalidates_previous_selection() {
+        let mut registry = DeviceRegistry::default();
+        let d = registry
+            .reconcile(parse_devices("a device transport_id:5").unwrap())
+            .remove(0);
+        let target = target_for(&d);
+        registry.reconcile(parse_devices("a unauthorized transport_id:5").unwrap());
+        registry.reconcile(parse_devices("a device transport_id:5").unwrap());
+        assert!(registry.resolve(&target).is_err());
+    }
+    #[test]
     fn ordinary_refresh_keeps_the_current_session_generation() {
         let mut registry = DeviceRegistry::default();
         let first = registry

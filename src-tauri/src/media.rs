@@ -62,8 +62,8 @@ pub fn workflow(j: &Job) -> Result<Value> {
         return Err("unsupported");
     }
     let db = j.db;
-    let adb = Tool::load(&db, "adb")?;
-    let tool = Tool::load(&db, "scrcpy")?;
+    let adb = Tool::load(db, "adb")?;
+    let tool = Tool::load(db, "scrcpy")?;
     let help = run(
         tool.verified(&j.cancel)?,
         vec!["--help".into()],

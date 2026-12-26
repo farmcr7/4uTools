@@ -498,6 +498,19 @@ pub fn workflow(j: &Job) -> Result<Value> {
         if plan.items.iter().any(|i| i.prior.is_some()) && !req.flag("overwrite") {
             return Err("conflict");
         }
+        if plan.items.iter().any(|i| i.prior.is_some()) {
+            let count = plan.items.iter().filter(|i| i.prior.is_some()).count();
+            j.authorize(
+                "overwrite",
+                "transferWarn",
+                &format!(
+                    "{}\n{}\n{}",
+                    plan.root.display(),
+                    plan.items.first().ok_or("invalid")?.remote,
+                    count
+                ),
+            )?;
+        }
         return apply(j, plan);
     }
     let rel = req.field("path")?;
@@ -583,7 +596,7 @@ pub fn workflow(j: &Job) -> Result<Value> {
         let device = if down {
             remote(&e.path)?
         } else {
-            remote(&format!("{rel}/{}", e.path).trim_start_matches('/'))?
+            remote(format!("{rel}/{}", e.path).trim_start_matches('/'))?
         };
         let prior = if e.dir {
             None
@@ -740,6 +753,11 @@ mod tests {
         assert!(manifest(p, &c).is_err());
         backup_index(p, entries).unwrap();
         assert_eq!(manifest(p, &c).unwrap().entries.len(), 1);
+        let sums = p.join("checksums/SHA256SUMS");
+        let original = fs::read(&sums).unwrap();
+        fs::write(&sums, b"corrupt").unwrap();
+        assert!(manifest(p, &c).is_err());
+        fs::write(&sums, original).unwrap();
         fs::write(files.join("sample"), b"edit").unwrap();
         assert!(manifest(p, &c).is_err());
     }

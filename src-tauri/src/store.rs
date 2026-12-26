@@ -40,6 +40,14 @@ impl Store {
             .map_err(|_| DB)?;
         Ok(())
     }
+    pub fn forget(&self, name: &str) -> Result<()> {
+        self.0
+            .lock()
+            .map_err(|_| DB)?
+            .execute("DELETE FROM settings WHERE key=?", [name])
+            .map_err(|_| DB)?;
+        Ok(())
+    }
     pub fn job(&self, id: &str, kind: &str, status: &str) -> Result<()> {
         self.0.lock().map_err(|_|DB)?.execute("INSERT INTO jobs(id,kind,status) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status",params![id,kind,status]).map_err(|_|DB)?;
         Ok(())

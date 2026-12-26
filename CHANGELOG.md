@@ -78,3 +78,7 @@ Replaced planned navigation with session-aware workspaces, confirmations, transf
 
 Verified Windows WPD enumeration, Android 14 API 34 facts, inventory, root and recursive listings, an isolated push, verified pull into a backup, manifest inspection and restore on Pixel 5. The first run exposed a retained temp-file handle after adb replaced the file. Reopening the downloaded path corrected verification. Repeated the roundtrip with cleanup. Checked scrcpy 5.0.1 archive against upstream, then observed video frames in a four-second software-renderer test with audio and control disabled. No personal data captured. Added opt-in tests and desktop SDK path discovery.
 
+## R1 development · Release safeguards
+
+Added native prompts for tool trust, package changes and conflict replacement. Guarded metadata recovery with an app-data lock and added revocation. Fixed premature ADB controls on the file page and shortened device choices. Windows release builds, 246 localized keys, 35 default tests, both opt-in hardware checks, all-target check and strict Clippy passed. Full product approval remains open.
+

@@ -44,6 +44,27 @@ fn inspect_device(target: DeviceTarget, state: State<'_, AppState>) -> Result<De
     inspect_registered_device(&state.devices, target)
 }
 
+fn native_confirm(db: &Store, action: &str, warning: &str, subject: &str) -> store::Result<()> {
+    let catalog = if db.get("locale")?.as_deref() == Some("ar") {
+        include_str!("../../src/locales/ar.json")
+    } else {
+        include_str!("../../src/locales/en.json")
+    };
+    let words: Value = serde_json::from_str(catalog).map_err(|_| "internal")?;
+    let title = words[action].as_str().ok_or("internal")?;
+    let warning = words[warning].as_str().ok_or("internal")?;
+    let answer = rfd::MessageDialog::new()
+        .set_title(format!("4uTools · {title}"))
+        .set_description(format!("{title}\n{subject}\n\n{warning}"))
+        .set_buttons(rfd::MessageButtons::OkCancel)
+        .set_level(rfd::MessageLevel::Warning)
+        .show();
+    if answer == rfd::MessageDialogResult::Ok {
+        Ok(())
+    } else {
+        Err("cancelled")
+    }
+}
 #[derive(Default)]
 struct Pending(Mutex<Option<Tool>>);
 
@@ -68,11 +89,24 @@ async fn approve(app: AppHandle, tool: Tool) -> store::Result<Tool> {
         if t.name != tool.name || t.path != tool.path || t.hash != tool.hash {
             return Err("invalid");
         }
+        native_confirm(
+            &app.state::<Store>(),
+            "approve",
+            "trust",
+            &format!("{}\n{}", t.path.display(), t.hash),
+        )?;
         app.state::<Queue>()
             .idle(|| t.approve(&app.state::<Store>()))
     })
     .await
     .map_err(|_| "internal")?
+}
+#[tauri::command]
+fn revoke(name: String, q: State<'_, Queue>, db: State<'_, Store>) -> store::Result<()> {
+    if !tools::NAMES.contains(&name.as_str()) {
+        return Err("invalid");
+    }
+    q.idle(|| db.forget(&name))
 }
 #[tauri::command]
 fn settings(db: State<'_, Store>) -> store::Result<Value> {
@@ -137,6 +171,17 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;
+            let guard = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(dir.join("instance.lock"))?;
+            if guard.try_lock().is_err() {
+                app.handle().exit(0);
+                return Ok(());
+            }
+            app.manage(guard);
             app.manage(Store::open(&dir.join("metadata.sqlite3")).map_err(std::io::Error::other)?);
             Ok(())
         })
@@ -152,6 +197,7 @@ pub fn run() {
             inspect_device,
             candidate,
             approve,
+            revoke,
             settings,
             preference,
             history,

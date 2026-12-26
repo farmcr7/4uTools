@@ -104,6 +104,18 @@ pub struct Job<'a> {
     pub devices: Arc<Mutex<DeviceRegistry>>,
 }
 impl Job<'_> {
+    pub fn authorize(&self, action: &str, warning: &str, subject: &str) -> Result<()> {
+        let d = self.refresh()?;
+        let description = format!(
+            "{} · {}\n{}",
+            d.model.unwrap_or_default(),
+            d.serial,
+            subject
+        );
+        crate::native_confirm(self.db, action, warning, &description)?;
+        self.refresh()?;
+        Ok(())
+    }
     pub fn progress(&self, done: usize, total: usize) {
         (self.emit)("progress", json!({"id":self.id,"done":done,"total":total}));
     }
@@ -203,6 +215,12 @@ impl Job<'_> {
             } else {
                 kind
             };
+            if kind == "apply"
+                && status == "completed"
+                && !matches!(label, "backup" | "restore" | "pull" | "push" | "folder")
+            {
+                return Err("invalid");
+            }
             db.job(&self.id, label, status)?;
             (self.emit)("job", json!({"id":self.id,"status":status}));
             Ok(())

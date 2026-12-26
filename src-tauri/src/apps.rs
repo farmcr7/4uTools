@@ -109,6 +109,11 @@ fn install(j: &Job) -> Result<Value> {
     if update && req.field("name")? != name {
         return Err("target");
     }
+    j.authorize(
+        if update { "update" } else { "install" },
+        "danger",
+        &format!("{name} · {version}"),
+    )?;
     let mut args = vec![
         if files.len() > 1 {
             "install-multiple"
@@ -180,6 +185,7 @@ pub fn workflow(j: &Job) -> Result<Value> {
         "disable" => ("disable-user", "-d", true),
         _ => return Err("invalid"),
     };
+    j.authorize(&r.kind, "danger", name)?;
     let result = j.text(&["shell", "pm", cmd, "--user", "0", name])?;
     if !result.contains(if cmd == "uninstall" {
         "Success"

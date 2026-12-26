@@ -160,6 +160,7 @@ export default function App() {
     const host = kind === "connect" || kind === "pair";
     if (
       warning &&
+      !["install", "enable", "disable", "uninstall"].includes(kind) &&
       !(await ask(
         (host
           ? ""
@@ -307,7 +308,7 @@ export default function App() {
         settings,
         device,
         server: snapshot?.adbServer,
-        ready,
+        ready: ready && approved,
         run,
         call,
         reload,
@@ -352,7 +353,7 @@ export default function App() {
                   {d.sessionGeneration} · {d.transportId || "—"} ·{" "}
                   {l(
                     d.freshness === "current"
-                      ? "device." + d.state
+                      ? "short." + d.state
                       : "device.lastKnown",
                   )}
                 </option>

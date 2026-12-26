@@ -236,5 +236,13 @@
   "experimental": "Experimental",
   "unknown": "Unknown",
   "ops": "Transport details",
-  "pathHint": "Choose the backup folder itself. Keep backup files and reports together."
+  "pathHint": "Choose the backup folder itself. Keep backup files and reports together.",
+  "setupAdb": "Approve ADB to use device tools",
+  "short.authorized": "Authorized",
+  "short.unauthorized": "Approval needed",
+  "short.offline": "Offline",
+  "short.bootloader": "Bootloader",
+  "short.unknown": "Unknown",
+  "short.disconnected": "Disconnected",
+  "revoke": "Forget approval"
 }
