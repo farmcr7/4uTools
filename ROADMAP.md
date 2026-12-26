@@ -80,6 +80,14 @@ Every milestone updates docs, dependency inventory, platform compatibility notes
 
 Implemented in 0.9.0 for review are explicit conflict policies, bounded path expansion, temporary recording publication, offline recording inspection, tool digest recheck, APK error mapping, persistent manual channel selection, first-run guidance, database quick checks and offline bilingual navigation tests. Desktop interaction, hard cancellation of blocking provider calls, real file interruption recovery, physical MTP scope, native supply-chain evidence and cross-platform qualification remain open. Use the [acceptance record](docs/acceptance.md) and [lab procedure](docs/qualification.md) before setting release status.
 
+## RC2 follow-through
+
+0.9.1 adds experimental native tree transfers, stronger publication and package checks, metadata rollback material, opt-in facts and explicit failure tests for the distribution gate. See the [RC2 evidence](docs/validation.md) and [native review packet](docs/notices.md).
+
+1. Complete provider qualification. Measure abort latency on locked, disconnected and full devices. Isolate blocking native calls if drivers can strand a job. Preserve the committed prefix and require fresh preview before retry.
+2. Run the physical matrix and genuine previous-version upgrades on client systems, including assistive technology and missing WebView2. Keep emulator, fake-provider and same-payload results separate.
+3. Resolve six native decisions on retained final binaries, obtain independent approval and sign only after authorization. No automatic release from CI.
+
 ## Audit remediation mapping
 
 | Finding | Priority | Roadmap placement |
