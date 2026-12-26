@@ -136,3 +136,7 @@ The desktop offers a connection report without a live device. Native capture rem
 
 Recorded installer digests for code 469008f. The local evaluation checker confirmed both hashes and lengths, npm/Cargo/Tauri versions and tracked application input consistency. No publisher signature. Ubuntu built the Debian package on 6670ee8 but its first launch check failed with GTK portal display errors. Start the session bus inside Xvfb, pass display variables to activation services and wait for both the application window and SQLite setup. The rerun determines the result.
 
+## R1 development · Windows Server NSIS lifecycle
+
+[Windows Server 2022](https://github.com/farmcr7/4uTools/actions/runs/51978851168/job/160710514748) completed NSIS installation, application launch and shutdown, same-version reinstall, relaunch and ordinary uninstall with unchanged metadata during installer actions. This does not establish MSI or Windows 10/11 upgrade behavior.
+

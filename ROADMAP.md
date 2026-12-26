@@ -60,9 +60,9 @@ Implement user-selected accessible-file backups with a versioned manifest, file 
 
 ## Milestone 6 — Release hardening
 
-**Open.** [Release gates](docs/release.md) include installer QA, independent security and licensing review, signing and manual update verification.
+**Open.** [Release gates](docs/release.md) include Windows client and MSI QA, independent security and licensing review, signing and manual update verification.
 
-Signed Windows installer, Linux package channel, dependency inventory, update validation, crash-safe settings migrations, accessibility review, docs/help content, and clean install/upgrade/uninstall flows.
+Windows Server 2022 NSIS installation, same-version reinstall, launch and removal retained metadata in CI. Remaining work includes a signed Windows installer, Linux package channel, dependency inventory, update validation, crash-safe settings migrations, accessibility review, docs/help content, and clean install/upgrade/uninstall flows.
 
 **Exit:** release gates in [SPEC.md](SPEC.md) met; security review complete; known compatibility limitations published.
 
