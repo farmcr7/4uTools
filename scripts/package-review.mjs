@@ -1,7 +1,8 @@
 import { writeReview } from "./review-manifest.mjs";
 // Path privacy for release builds. Never publish from this helper.
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -24,6 +25,34 @@ const dir = join(
   target === -1 ? "" : args[target + 1],
   "release",
 );
+const bundles = args.indexOf("--bundles");
+assert.ok(bundles >= 0, "Select the review formats explicitly");
+const formats = args[bundles + 1].split(",");
+if (windows) {
+  // Select the reviewed compiler even on images with another NSIS on PATH.
+  // Tauri provisions its pinned cache on the first run if detection fails.
+  const tools = join(process.env.LOCALAPPDATA, "tauri");
+  if (formats.includes("nsis"))
+    process.env.NSIS_PATH = join(tools, "NSIS-3.13");
+  const native = JSON.parse(readFileSync("docs/licenses/native.json"));
+  for (const entry of Object.values(native)) {
+    if (!formats.includes(entry.format)) continue;
+    for (const [rel, expected] of Object.entries(entry.inputs)) {
+      assert.ok(
+        /^[A-Za-z0-9._/-]+$/.test(rel) &&
+          !rel.includes("..") &&
+          !rel.startsWith("/"),
+      );
+      const path = join(tools, rel);
+      if (existsSync(path))
+        assert.equal(
+          createHash("sha256").update(readFileSync(path)).digest("hex"),
+          expected,
+          "Changed local installer tool",
+        );
+    }
+  }
+}
 const flags = [
   ...new Set([home, home.replaceAll("\\", "/"), process.cwd()]),
 ].map((p) => "--remap-path-prefix=" + p + "=/build");
@@ -57,10 +86,8 @@ if (windows) {
   );
 }
 console.log("No literal builder home or workspace path found in executable.");
-const bundles = args.indexOf("--bundles");
-assert.ok(bundles >= 0, "Select the review formats explicitly");
 if (process.platform === "linux") {
   assert.equal(args[bundles + 1], "deb");
   execFileSync("bash", ["scripts/prepare-deb.sh", dir], { stdio: "inherit" });
 }
-writeReview(dir, args[bundles + 1].split(","));
+writeReview(dir, formats);

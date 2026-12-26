@@ -210,3 +210,7 @@ Added per-format manifest generation, Windows bundler input hash checks, pinned 
 
 Desktop run 52020847536 rejected an unexpected Debian member before installation. The Tauri CLI includes an asset playback plug-in unused by the application. Added a Linux-only preparation step to isolate the original, exclude that specific plug-in and rebuild and verify package metadata before a new review. A new hosted run is required. Added exact viewport tests at scales 1, 1.5 and 2, both theme text contrast, navigation focus, enabled form controls and repository Markdown links. The Android 14 job on 9177728 passed including split rejection, backend round trips and decoded recording.
 
+## R1 development · Windows installer tool selection
+
+The 9177728 MSI lifecycle passed on Windows Server 2022. The NSIS manifest check refused a missing reviewed compiler after Tauri selected a system installation. Require Tauri's NSIS 3.13 cache for both candidate and version fixture. Check existing pinned tool files before packaging and compare them again in the private manifest. Rebuild and repeat the lifecycle before accepting evidence.
+

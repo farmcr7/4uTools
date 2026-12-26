@@ -34,6 +34,9 @@ if ($LASTEXITCODE -ne 0 -or $exeHash -notmatch '^[a-f0-9]{64}$') { throw 'Missin
 $candidateHash = (Get-FileHash $candidate).Hash
 Write-Output "Candidate $($setups[0].Name) $($setups[0].Length) bytes SHA256 $candidateHash"
 $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+if ($Format -eq 'nsis') {
+    $env:NSIS_PATH = Join-Path $env:LOCALAPPDATA 'tauri\NSIS-3.13'
+}
 # Exercise installer version rules with identical application payloads.
 node node_modules/@tauri-apps/cli/tauri.js bundle --config src-tauri/tauri.review.conf.json --config '{"version":"0.8.9"}' --bundles $Format --ci
 if ($LASTEXITCODE -ne 0 -or (Get-FileHash $candidate).Hash -ne $candidateHash) { throw 'Fixture build damaged candidate' }
