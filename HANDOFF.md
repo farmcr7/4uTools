@@ -1,7 +1,7 @@
 # 4uTools Handoff
 
 **Updated** 2026-12-26
-**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. 0.9.1 review installers target code 9177728 in the target-specific directory. Run node scripts/check-evaluation.mjs on the original builder. See [qualification procedures](docs/qualification.md) before connecting lab devices. Physical validation and third-party clearance remain open. Refer to the [acceptance list](docs/acceptance.md) for missing evidence. See the scoped evidence and warnings in [validation](docs/validation.md).
+**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. 0.9.1 review installers target code 13fa3e3 in the target-specific directory. Run node scripts/check-evaluation.mjs on the original builder. See [qualification procedures](docs/qualification.md) before connecting lab devices. Physical validation and third-party clearance remain open. Refer to the [acceptance list](docs/acceptance.md) for missing evidence. See the scoped evidence and warnings in [validation](docs/validation.md).
 
 Current release decision is blocked. Run the [lab matrix](docs/qualification.md), verify actual native redistribution evidence and retain only reviewed hashes for evaluation. Latest hosted checks are linked from PR #2. The development entries below are chronological.
 
@@ -189,4 +189,8 @@ Desktop run 52020847536 rejected an unexpected Debian member before installation
 ## R1 development · Windows installer tool selection
 
 The 9177728 MSI lifecycle passed on Windows Server 2022. The NSIS manifest check refused a missing reviewed compiler after Tauri selected a system installation. Require Tauri's NSIS 3.13 cache for both candidate and version fixture. Check existing pinned tool files before packaging and compare them again in the private manifest. Rebuild and repeat the lifecycle before accepting evidence.
+
+## R1 development · RC2 Windows evidence
+
+Rebuilt the private Windows packages from a clean 13fa3e3 with the reviewed compiler choice. Updated the release table and manifest digest. Both installer hashes, metadata agreement and MSI File table passed check-evaluation. No signing or distribution. Keep the validation history and PR #2 hosted run links with the acceptance checklist.
 

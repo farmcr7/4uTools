@@ -55,7 +55,7 @@ The release verifier permits external status only for Android tools and system l
 
 ## RC2 decision packet
 
-Keep all six decisions open. The [native register](licenses/native.json) identifies versions, review conditions and selected tool hashes. The packaging check compares cached tool bytes after bundling. This is a review check, not execution isolation. Use a trusted clean builder. Preserve source, terms, exact hashes and any required attribution alongside the signed review set.
+Keep all six decisions open. The [native register](licenses/native.json) identifies versions, review conditions and selected tool hashes. The packaging check verifies existing cached compiler and plug-in inputs before packaging, selects the reviewed NSIS cache and compares the recorded files after bundling. This is a review check, not execution isolation. Use a trusted clean builder. Preserve source, terms, exact hashes and any required attribution alongside the signed review set.
 
 | Component | Evidence and scope | Remaining decision or alternative |
 |---|---|---|

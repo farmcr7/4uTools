@@ -39,6 +39,6 @@ The latest Windows check found zero authorized ADB sessions and zero active WPD 
 
 - [x] P0. Add skip, keep-both and confirmed replacement with immutable sources and per-file digest checks. Test path length budgeting, duplicate names, cancellation, corrupt backups and changed inputs. Physical interruption remains open above.
 - [x] P0. Classify both lock graphs and native inputs. Reject drift and missing approvals. Six native decisions still block distribution.
-- [x] P1. Improve APK compatibility errors, recording publication and inspection, update preferences, onboarding, wireless recovery and item progress. Exercise offline locale navigation at two sizes. Real accessibility and native prompt cases remain open.
+- [x] P1. Improve APK compatibility errors, recording publication and inspection, update preferences, onboarding, wireless recovery and item progress. Exercise offline locale navigation at six viewport widths and three device scales. Real accessibility and native prompt cases remain open.
 - [x] P1. Produce unsigned local Windows packages and validate their byte counts and hashes. Exercise Debian and Android in ephemeral CI. Keep [release evidence](release.md) separate from client qualification.
 - [x] P1. Review PR #1 separately from the downstream operation and UI changes. Request independent maintainer review before merge. No approval inferred.

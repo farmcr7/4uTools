@@ -214,3 +214,7 @@ Desktop run 52020847536 rejected an unexpected Debian member before installation
 
 The 9177728 MSI lifecycle passed on Windows Server 2022. The NSIS manifest check refused a missing reviewed compiler after Tauri selected a system installation. Require Tauri's NSIS 3.13 cache for both candidate and version fixture. Check existing pinned tool files before packaging and compare them again in the private manifest. Rebuild and repeat the lifecycle before accepting evidence.
 
+## R1 development · RC2 Windows evidence
+
+Rebuilt the private Windows packages from a clean 13fa3e3 with the reviewed compiler choice. Updated the release table and manifest digest. Both installer hashes, metadata agreement and MSI File table passed check-evaluation. No signing or distribution. Keep the validation history and PR #2 hosted run links with the acceptance checklist.
+

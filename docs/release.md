@@ -14,14 +14,14 @@ RC2 adds experimental folder transfer through WPD and mounted GVFS, APK set and 
 
 Use only the target-specific directory below. Intermediate 0.9.0 installers in the default Windows release directory are superseded. The MSI there includes a stale DLL. The current File table check rejects it.
 
-The Windows packages from code revision 917772824968baacbec23effed2c4ae00a511e97 were inspected locally. These SHA-256 values identify the unsigned files from this build only. Installer timestamps can vary on rebuild.
+The Windows packages from code revision 13fa3e3659d9a486e8eac1618718e8fb41e6ed80 were inspected locally. These SHA-256 values identify the unsigned files from this build only. Installer timestamps can vary on rebuild.
 
 | Under src-tauri/target/x86_64-pc-windows-msvc/release/bundle | Bytes | SHA-256 |
 |---|---:|---|
-| nsis/4uTools_0.9.1_x64-setup.exe | 4249825 | `91b467625fc90a3b7f42a5c3c89ce8bc036390e31c4a2308247d84286b85fe6f` |
-| msi/4uTools_0.9.1_x64_en-US.msi | 4403200 | `1443c389b4aecb5cbb740bfaede3a6a23aafdecbc6a8541e18486e5d4e065546` |
+| nsis/4uTools_0.9.1_x64-setup.exe | 4248828 | `01a3160ba787e6d1367bfcb8c239a603595b533d475c3e92bd7976394867ede6` |
+| msi/4uTools_0.9.1_x64_en-US.msi | 4403200 | `58114160b069edb5b1c911ddb8659e1756a248d3692050c05c3a9605d059afa0` |
 
-The sibling release/review/manifest-0.9.1.json has SHA-256 `058cfc2060c3c8dbfefd485095ec30292564769bbf5c85649ed234b36abf57cc`. It records the clean commit, compiler, locks, notices, native evidence, selected bundler hashes, executable and both packages. Retain the manifest and compiler attribution privately. Any rebuild requires fresh evidence.
+The sibling release/review/manifest-0.9.1.json has SHA-256 `d91a8287e0ba3eb51d01f976cf3031a4d4a3dfa88c6d0dc68d52849d298b8c20`. It records the clean commit, compiler, locks, notices, native evidence, selected bundler hashes, executable and both packages. Retain the manifest and compiler attribution privately. Any rebuild requires fresh evidence.
 
 Use `npm run package:review -- --target x86_64-pc-windows-msvc --bundles nsis,msi --ci -- --locked` for the evaluation configuration. It includes a provisional THIRD-PARTY-NOTICES.txt covering 206 possible runtime versions. The local notice SHA-256 is `ca45b4e8758ef51226ba9042b52bc93cc0e55856197078d269252b01d5938c6c`. The MSI table lists only the application and both text resources. No redistribution clearance is implied.
 
