@@ -1,7 +1,7 @@
 # 4uTools Handoff
 
 **Updated:** 2026-12-26
-**Phase:** Milestone 1 implementation is published on `codex/milestone-1-core-infrastructure` in [PR #1](https://github.com/farmcr7/4uTools/pull/1). Windows and shared-code checks passed; Linux build and hardware validation remain open M1 exit checks.
+**Phase** Milestone 1 remediation is under independent review in [PR #1](https://github.com/farmcr7/4uTools/pull/1) on `codex/milestone-1-core-infrastructure`. Linux and hardware checks remain open.
 
 ## Current decisions
 
@@ -19,13 +19,15 @@
 
 - Added initial Tauri 2 / React / TypeScript / Rust project shell.
 - Rust discovery queries the already-running `127.0.0.1:5037` ADB smart socket directly; it does not start, stop, or replace a server. Manual refresh only; no background discovery.
-- Parsed states include authorized, unauthorized, offline, bootloader/recovery/sideload and unknown. Devices absent from a refresh are retained as disconnected. Session generations change after disconnect/reconnect, and explicit inspection rejects stale `{deviceId, sessionGeneration}` requests.
-- The process runner uses direct argument arrays, operation deadlines, concurrent bounded output drains, cancellation, child termination, and typed outcomes. It is currently used for ADB version metadata, not device commands; no device commands exist in M1.
-- The UI localizes the current Device Center in English and Arabic, persists language, switches RTL/LTR, and labels device authorization states accurately.
+- Authorized, unauthorized, offline, bootloader and unknown states come from the ADB list. Recovery and sideload share the bootloader label. Only a valid complete observation can mark missing devices disconnected from ADB. A failed refresh preserves the last known facts, marks them unverified and blocks inspection. Rediscovery after failure or disconnect, or a changed transport ID, issues a new generation.
+- The optional `adb version` subprocess uses capped output, a separate two-second timer and cancellation. Windows assigns a suspended child to a private job before resuming it. Unix uses process groups. The runner polls both pipes without reader threads and allows 300 ms for cleanup after timeout or cancellation. Incomplete output prevents success.
+- The ADB socket uses one absolute two-second request deadline across connect, write, status, frame length, and payload reads. A slow-trickle peer regression test verifies the deadline is not reset per read.
+- The UI localizes the current Device Center in English and Arabic, persists language, switches RTL/LTR, and labels stale observation state as unverified. It has locale number/date formatters; the date formatter is not currently used by a visible date field.
 - Frontend direct dependency versions are exact and aligned to Tauri 2.13.x; both npm and Cargo lockfiles are present. Google Fonts CSP allowances have been removed.
-- `npm run check:locales` passed (74 matching keys/placeholders); `npm run build` passed; `cargo fmt --all -- --check` passed; `cargo test` passed (13 tests); `cargo check` passed; and `npm run tauri -- build` produced Windows x64 MSI and NSIS bundles.
-- Rust builds emit six dead-code warnings for foundation contracts/helpers not yet used by M1 runtime flows; no warning was hidden. The stable error codes and cancellation/diagnostic accessors are intended for later target-bound operation integration.
-- Linux prerequisite detection and development/package guidance exist. `wsl --list --quiet` found no installed distro, so Linux compilation and packaging remain unverified on this host.
+- Windows x64 with Rust 1.100.1 passed the focused regressions and `cargo test --locked` (24 passed), `cargo fmt --all -- --check`, `cargo check --locked --all-targets` and `npm run build` (76 matching keys and placeholders, TypeScript and Vite). Windows requires Rust 1.100+ for the main thread handle.
+- `npm run tauri -- build` produced Windows x64 MSI and NSIS bundles. Installation and upgrade were not exercised.
+- Six library dead-code warnings remain for unused error variants, `with_safe_detail`, `stderr`, `kind`, `cancel` and `safe_process_error`. The test build repeats three.
+- Linux build, package and process group behavior remain unverified. WSL enumeration requested elevation, so no Linux checks ran.
 - ADB executable provenance/hash/signature verification is not implemented. Safe errors avoid displaying captured stderr, but a general redaction system for diagnostics/export is not implemented.
 
 ## Research findings that shape the plan
@@ -39,15 +41,15 @@
 
 ## Immediate next actions
 
-1. Run Linux prerequisite/build validation in a Linux environment; this host has no WSL distro, so this M1 exit criterion remains open.
-2. Run real-device multi-OEM and multi-device state checks; no device hardware was available for this verification.
-3. Review PR #1 and the six Rust dead-code warnings; they correspond to foundation hooks not yet exercised by runtime operations.
-4. Preserve manual-only discovery as a disclosed limitation; event-driven discovery and general diagnostics redaction are later follow-up work.
+1. Review the recovery generation, inherited pipe tests and absolute socket deadline in PR #1.
+2. Run the Linux prerequisite checker, build, process tests and packaging on Linux.
+3. Validate authorization, server failures, reconnects and simultaneous devices on physical devices across OEMs.
+4. Keep event-driven discovery and general diagnostics redaction as follow-up work.
 
 ## Open risks
 
 - MTP access and simultaneous ADB behavior vary by OEM driver and desktop stack.
-- ADB server conflicts with Android Studio or other tools need safe, visible handling.
+- Manual discovery can miss reconnects with identical identifiers. An escaped Unix descendant may survive group termination.
 - Tool redistribution terms, especially scrcpy and platform tools, need release review.
 - Device coverage cannot be claimed until hardware test inventory exists.
 - Linux distro compatibility and real USB/ADB device state coverage remain unverified.

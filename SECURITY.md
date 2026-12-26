@@ -28,9 +28,17 @@ Protect host and device data; make device authority visible; prevent accidental 
 - Preview support-bundle contents and provide redaction. Logcat and screenshots may contain messages, tokens, names, and other personal data.
 - Avoid elevated app execution. Linux udev guidance must be narrow and explain the permissions changed.
 
-Implemented M1 controls include direct argument-array subprocess launching, operation deadlines, bounded concurrent output capture, cancellation and child termination, typed outcomes, and localized safe error codes. Device inspection requires an explicit identity and session generation. Read-only discovery talks only to the loopback ADB smart socket and does not start, stop, or replace the server; malformed responses are surfaced as conflicts. The UI distinguishes authorized, unauthorized, offline, bootloader, disconnected, and unknown states.
+**Discovery and targets**
 
-Remaining gaps: there is no general redaction pipeline for future diagnostic exports; tool checksum/signature verification is not implemented; no active device-operation adapter exists; and there is no Linux build evidence yet. The future manifest and verification design is recorded in [docs/tool-provenance.md](docs/tool-provenance.md). ADB version output and discovered device metadata are bounded but can contain identifiers; the current UI displays a selected serial locally. Do not log or export those values without an explicit privacy and redaction design. See [ROADMAP.md](ROADMAP.md) and [HANDOFF.md](HANDOFF.md).
+Only complete, valid lists from the existing loopback ADB server can establish absence. A failed observation keeps the last known facts, marks them unverified and blocks target resolution. Reappearance after uncertainty, an observed disconnect or a changed transport ID issues a new generation. Inspection checks identity, freshness and generation. These checks cover cached read-only inspection. Future device commands must revalidate access immediately before use. The socket has one two-second deadline and limits of 32 KiB for a device list and 4 KiB for a failure message.
+
+**Process containment**
+
+The Windows runner creates a suspended child and resumes it after assignment to a private kill-on-close job. Setup failures abort the launch. The Unix adapter uses a separate process group. On timeout or cancellation the runner requests tree termination, then spends up to 300 ms polling for child exit and output completion. It checks both pipes for available data and never joins a reader thread. Incomplete capture cannot produce a successful result. Windows helper tests cover inherited pipes and an independent descendant connection.
+
+**Remaining exposure**
+
+Unix descendants can leave the process group. Such a process could survive beyond cleanup. Closing our pipe handles bounds the wait. Linux build, packaging and process behavior remain unverified, as does real multi-OEM coverage. Tool integrity enforcement and general diagnostic redaction remain planned. Treat version text and locally displayed device identifiers as sensitive. Keep them out of logs and exports without privacy review. See [tool provenance](docs/tool-provenance.md), [roadmap](ROADMAP.md) and [handoff](HANDOFF.md).
 
 ## 4. Risk classes
 

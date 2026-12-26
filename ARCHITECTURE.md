@@ -62,17 +62,27 @@ The Tool Manager tracks approved source, version, license, checksum/signature wh
 
 ### Implementation status
 
-Implemented in the M1 branch: Tauri shell; manual `list_devices` refresh against the existing ADB server's local smart-socket interface; ADB executable lookup/version display; parsing authorized, unauthorized, offline, bootloader/recovery/sideload, and unknown states; disconnected records on a later refresh; device session generations; and an explicit `{deviceId, sessionGeneration}` inspection request that rejects stale sessions. The app does not infer a device target for inspection. Current discovery is manual, and discovery itself is host-server-level rather than a device-targeted command.
+M1 implements a Tauri Device Center with startup and manual `list_devices` snapshots, ADB executable lookup and version display, and read-only `inspect_device` requests. The registry tracks authorization, offline, disconnected, unknown and bootloader states. Recovery and sideload currently share the bootloader label.
 
-The Rust boundary now has structured language-independent error codes, device state/identity/target contracts, bounded process outcomes, cancellation tokens, deadlines, and output capture that drains streams while retaining only configured limits. English and Arabic resources power the current interface, persist language choice, switch document direction, format numbers/dates, and are checked for missing or extra keys. Exact frontend dependency versions and npm/Cargo lockfiles are maintained. These controls do not establish executable provenance or checksum/signature verification.
+Rust returns typed device records, observation status, per-device freshness and structured application errors. The English and Arabic catalogs cover the current Device Center. The committed npm and Cargo locks pin dependency resolution.
 
-Not implemented: a full versioned operation API/event stream, centralized Operation Engine, persistent device/session store, active discovery/polling, ADB device commands, MTP, Fastboot actions, scrcpy, and platform packaging. Linux uses the shared Rust/UI code and has a prerequisite detector plus development guidance; Linux compilation/package compatibility remains unverified until run in a suitable Linux environment.
+Not implemented: a full versioned operation API/event stream, centralized Operation Engine, persistent device/session store, active discovery/polling, ADB device commands, MTP, Fastboot actions, scrcpy, and Linux packaging. Windows x64 packaging passed locally. Linux uses shared Rust/UI code and has a prerequisite detector plus development guidance; Linux compilation/package compatibility remains unverified until run in a suitable Linux environment. Real-device multi-OEM and multi-device coverage is also unverified.
 
 ## 4. Process and device lifecycle
 
 **Target behavior:** Validate bundled-tool signatures/version manifest, then explicitly manage or attach to ADB according to a documented ownership policy. Do not kill another ADB server without explaining impact and obtaining a user action. Discovery is event-driven and debounced. Every operation receives an immutable target session ID and rechecks that mapping immediately before execution. Disconnect invalidates active sessions; operations cancel or return a clearly partial state. Reconnect creates a new generation so stale UI actions cannot execute on the replacement device.
 
-**Current behavior and gaps:** A user-triggered refresh sends `host:devices-l` to `127.0.0.1:5037` with connection and I/O deadlines, a 32 KiB response cap, and response validation. It does not invoke ADB in a way that can start, stop, or replace a server. An unavailable server and an invalid/conflicting service are reported separately. Refresh is manual; a device absent from a successful refresh is retained as disconnected. The registry generation protects the current read-only inspection command, but no ADB device operation exists yet. The app cannot reliably detect every difference between a healthy ADB server that reports no devices and all USB/device-level failure causes.
+**Discovery today**
+
+The client sends `host:devices-l` to an existing server at `127.0.0.1:5037`. It never launches or replaces the server. One monotonic two-second budget covers connection, writes, status, four hexadecimal length digits and payload. Partial I/O uses only the remaining time. Device lists are limited to 32 KiB and failure messages to 4 KiB. Invalid UTF-8, malformed rows, unrecognized state tokens or duplicate serials invalidate the entire observation.
+
+| Observation | Registry and UI |
+|---|---|
+| Valid list | Reconcile every row. Mark omitted devices disconnected from ADB, even when the list is empty. This says nothing about USB cable presence. |
+| Unavailable, timeout, conflict or invalid response | Keep previous metadata, state and generation as `last_known`. Hide the live count and readiness indicators, skip inspection and reject target resolution. |
+| Device seen again | Issue a new generation after any failed observation, observed absence or changed transport ID. A continuous session retains its generation. |
+
+Inspection validates `{deviceId, sessionGeneration}` against the latest registry. The UI limits refresh to one request at a time and renders connection facts from its snapshot. Manual refresh can miss an intervening reconnect with unchanged identifiers.
 
 Use a single managed ADB server per app instance where feasible. Avoid competing embedded ADB implementations. Multiple devices are routed by serial on every command. Wireless endpoints are treated as network targets and display their address/session state.
 
@@ -80,7 +90,13 @@ Use a single managed ADB server per app instance where feasible. Avoid competing
 
 Never interpolate user-entered text into a shell command. Launch executable plus argument array with a controlled environment and working directory. Target behavior requires operation-specific deadlines, output-size limits, cancellation, structured stdout/stderr parsing, and redaction. Avoid invoking `cmd.exe`, PowerShell, or a POSIX shell except for a documented adapter that cannot be expressed as a direct process call. User-visible “custom command” (if later offered) is a separate advanced capability with clear device and shell boundary.
 
-**Current behavior and gaps:** The reusable Rust runner launches a direct executable with argument arrays, null stdin, concurrent stdout/stderr readers, bounded retained output, a deadline, cancellation, child termination, and structured process outcomes. `adb version` uses this runner. User-facing failures map to safe codes rather than rendering captured stderr. The runner does not yet provide a general redaction pipeline for diagnostic data; truncation is never treated as redaction. No device-targeting ADB command currently uses this process runner, because M1 discovery queries the server protocol directly. Tests cover bounded draining, timeout, cancellation, and ADB server framing/conflicts.
+**Current runner**
+
+Only the optional `adb version` probe uses the runner. Its separate two-second timer starts before setup. It retains up to 4 KiB per pipe while draining excess data. The runner alternates reads of available bytes using Windows `PeekNamedPipe` or Unix `poll`. There are no reader threads or blocking joins. Parent exit alone cannot report completion while a descendant retains a writer.
+
+Windows creates the child suspended, assigns it to a private kill-on-close Job Object and resumes the primary thread only after assignment. This uses Rust 1.100+ on Windows. Unix creates a private process group before execution. Timeout or cancellation requests termination for the job or group and direct child, then polls for child exit and EOF for up to 300 ms. A failed reap returns `WaitFailed`. Missing EOF or a pipe error sets `output_complete = false` and precludes success. Truncation has separate flags. OS call latency and scheduling can extend elapsed time. The Windows tests exercise ordinary descendants. Unix behavior is unverified.
+
+The process adapters use the existing locked crates `windows-sys` 0.61.2 and `libc` 0.2.192 as direct platform dependencies. No device tools were added. Stderr stays out of UI responses. Diagnostic redaction is pending.
 
 ## 6. Platform strategy
 
@@ -98,11 +114,11 @@ Out of scope. Avoid platform assumptions that block future ports, but do not add
 
 ## 7. Interface contracts
 
-Frontend invokes named use cases through versioned typed payloads. Every device operation includes an explicit target; the backend does not infer a target from the UI selection. Long operations return an operation ID and stream typed events (`started`, `progress`, `warning`, `completed`, `failed`, `cancelled`, `interrupted`). UI cannot construct arbitrary executable paths or raw command lines. Errors include a stable language-independent code, safe technical details, troubleshooting hint, and optional redacted detail; the frontend maps codes to localized messages. Capabilities are discovered per device/session rather than inferred only from Android version. This is a target contract; current errors remain plain strings.
+Frontend invokes named use cases through versioned typed payloads. Every device operation includes an explicit target; the backend does not infer a target from the UI selection. Long operations return an operation ID and stream typed events (`started`, `progress`, `warning`, `completed`, `failed`, `cancelled`, `interrupted`). UI cannot construct arbitrary executable paths or raw command lines. Errors include a stable language-independent code, safe technical details, troubleshooting hint, and optional redacted detail; the frontend maps codes to localized messages. Capabilities are discovered per device/session rather than inferred only from Android version. Versioned operations, events and capability evidence remain planned. Current IPC errors include a stable code, a translation key and an optional technical detail.
 
 ## 7.1 Localization contract
 
-All user-facing strings live in centralized locale resources, with English as default/fallback and Arabic resources supporting RTL. Persist language selection, format dates/numbers with the chosen locale, and detect missing translations during development/release checks. Components must use direction-aware layouts and avoid hardcoded directional assumptions. Additional languages are resource additions. Current UI strings are hardcoded; localization is not implemented.
+The current Device Center uses centralized English/Arabic resources, persisted locale selection, document lang and RTL/LTR switching, locale number/date formatters, and a checker for all 76 resource keys and placeholders. Other modules are not localized because they are not implemented. Additional languages require registering a resource catalog and locale.
 
 ## 8. Licensing and supply chain
 
