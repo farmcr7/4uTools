@@ -283,9 +283,15 @@ fn parse_device_line(line: &str) -> Option<Device> {
         if field.starts_with("usb:") {
             usb = true;
         } else if let Some(value) = field.strip_prefix("model:") {
-            model = bounded_attribute(value);
+            if model.is_some() {
+                return None;
+            }
+            model = Some(bounded_attribute(value)?);
         } else if let Some(value) = field.strip_prefix("product:") {
-            product = bounded_attribute(value);
+            if product.is_some() {
+                return None;
+            }
+            product = Some(bounded_attribute(value)?);
         } else if let Some(value) = field.strip_prefix("transport_id:") {
             if transport_id.is_some() || !value.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
@@ -555,6 +561,28 @@ mod tests {
         }
     }
 
+    #[test]
+    fn identical_models_over_usb_and_wireless_never_exchange_targets() {
+        let mut r = DeviceRegistry::default();
+        let wireless = "192.0.2.1:5555 device model:Fixture transport_id:2";
+        let both = format!("usb-demo device usb:1 model:Fixture transport_id:1\n{wireless}");
+        let snapshot = r.reconcile(parse_devices(&both).unwrap());
+        let usb = target_for(snapshot.iter().find(|d| d.usb).unwrap());
+        let wifi = target_for(snapshot.iter().find(|d| !d.usb).unwrap());
+        r.reconcile(parse_devices(wireless).unwrap());
+        assert!(r.resolve(&usb).is_err());
+        assert!(r.resolve(&wifi).is_ok());
+        r.reconcile(parse_devices(&both).unwrap());
+        assert!(r.resolve(&usb).is_err());
+        assert!(r.resolve(&wifi).is_ok());
+        r.preserve_last_known();
+        assert!(r.resolve(&wifi).is_err());
+        r.reconcile(parse_devices(&both).unwrap());
+        assert!(r.resolve(&wifi).is_err());
+        for malformed in ["a device model:A model:B", "a device product: product:B"] {
+            assert!(parse_devices(malformed).is_err());
+        }
+    }
     #[test]
     fn changed_transport_invalidates_only_that_target() {
         let mut registry = DeviceRegistry::default();

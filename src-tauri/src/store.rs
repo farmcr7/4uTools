@@ -4,6 +4,50 @@ use std::{path::Path, sync::Mutex};
 pub type Result<T> = std::result::Result<T, &'static str>;
 pub const DB: &str = "database";
 pub struct Store(Mutex<Connection>);
+fn semver(v: &str) -> Result<[u32; 3]> {
+    let mut parts = v.split('.');
+    let mut n = [0; 3];
+    for value in &mut n {
+        *value = parts.next().ok_or(DB)?.parse().map_err(|_| DB)?;
+    }
+    if parts.next().is_some() {
+        return Err(DB);
+    }
+    Ok(n)
+}
+fn preserve(c: &Connection, path: &Path, version: u32) -> Result<()> {
+    let base = path.parent().ok_or(DB)?;
+    let tmp = tempfile::Builder::new()
+        .prefix(".migration-")
+        .tempfile_in(base)
+        .map_err(|_| DB)?
+        .into_temp_path();
+    c.execute("VACUUM INTO ?1", [tmp.to_str().ok_or(DB)?])
+        .map_err(|_| DB)?;
+    {
+        let copy = Connection::open_with_flags(&tmp, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|_| DB)?;
+        if copy
+            .query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+            .map_err(|_| DB)?
+            != version
+            || copy
+                .query_row("PRAGMA integrity_check(1)", [], |r| r.get::<_, String>(0))
+                .map_err(|_| DB)?
+                != "ok"
+        {
+            return Err(DB);
+        }
+    }
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&tmp)
+        .and_then(|f| f.sync_all())
+        .map_err(|_| DB)?;
+    tmp.persist_noclobber(base.join(format!("pre-v3-{}.sqlite3", uuid::Uuid::new_v4())))
+        .map_err(|_| DB)?;
+    Ok(())
+}
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         let mut c = Connection::open(path).map_err(|_| DB)?;
@@ -13,12 +57,28 @@ impl Store {
         if health != "ok" {
             return Err(DB);
         }
-        let t = c.transaction().map_err(|_| DB)?;
-        let version = t
+        let version = c
             .query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .map_err(|_| DB)?;
-        if version > 2 {
+        if version > 3 {
             return Err(DB);
+        }
+        if matches!(version, 1 | 2) {
+            preserve(&c, path, version)?;
+        }
+        let t = c.transaction().map_err(|_| DB)?;
+        let current = env!("CARGO_PKG_VERSION");
+        if version == 3 {
+            let prior = t
+                .query_row(
+                    "SELECT value FROM settings WHERE key='appVersion'",
+                    [],
+                    |r| r.get::<_, String>(0),
+                )
+                .map_err(|_| DB)?;
+            if semver(&prior)? > semver(current)? {
+                return Err(DB);
+            }
         }
         if version == 0 {
             t.execute_batch("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
@@ -29,6 +89,12 @@ impl Store {
         if version < 2 {
             t.execute_batch(include_str!("v2.sql")).map_err(|_| DB)?;
         }
+        t.execute(
+            "INSERT OR REPLACE INTO settings VALUES('appVersion',?1)",
+            [current],
+        )
+        .map_err(|_| DB)?;
+        t.execute_batch("PRAGMA user_version=3;").map_err(|_| DB)?;
         t.execute(
             "UPDATE jobs SET status='interrupted' WHERE status IN ('queued','running','verifying')",
             [],
@@ -148,6 +214,42 @@ mod tests {
         std::fs::write(&p, b"corrupt fixture").unwrap();
         assert!(Store::open(&p).is_err());
         assert_eq!(std::fs::read(p).unwrap(), b"corrupt fixture");
+    }
+    #[test]
+    fn migration_snapshot_retains_old_state_and_blocks_downgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("metadata.sqlite3");
+        let s = Store::open(&p).unwrap();
+        s.set("theme", "light").unwrap();
+        drop(s);
+        Connection::open(&p)
+            .unwrap()
+            .execute_batch("DELETE FROM settings WHERE key='appVersion'; PRAGMA user_version=2")
+            .unwrap();
+        let migrated = Store::open(&p).unwrap();
+        let backup = dir
+            .path()
+            .read_dir()
+            .unwrap()
+            .flatten()
+            .find(|e| e.file_name().to_string_lossy().starts_with("pre-v3-"))
+            .unwrap();
+        let old = Connection::open(backup.path()).unwrap();
+        assert_eq!(
+            old.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+                .unwrap(),
+            2
+        );
+        assert_eq!(
+            old.query_row("SELECT value FROM settings WHERE key='theme'", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .unwrap(),
+            "light"
+        );
+        migrated.set("appVersion", "99.0.0").unwrap();
+        drop(migrated);
+        assert!(Store::open(&p).is_err());
     }
     #[test]
     fn refuses_newer_schema() {

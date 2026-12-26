@@ -75,7 +75,7 @@ visible || { echo "Expected a visible 4uTools window owned by the launched proce
 python3 - "$db" <<'PY'
 import sqlite3, sys
 with sqlite3.connect("file:"+sys.argv[1]+"?mode=ro", uri=True) as db:
-    if db.execute("PRAGMA user_version").fetchone() != (2,):
+    if db.execute("PRAGMA user_version").fetchone() != (3,):
         raise SystemExit("Incorrect database version")
     if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
         raise SystemExit("Database integrity failed")

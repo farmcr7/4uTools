@@ -174,3 +174,7 @@ Removed a duplicate script block introduced in 6373d25 while editing the payload
 
 Added an experimental shared WPD and mounted GVFS browser and recursive create-only transfer path. Windows locked Clippy passed and five portable tests passed with one hardware skip. Fake provider cases include short reads, corrupt readback, replacement, cancellation, timeout, folder roundtrip and conflicts. Physical Windows and Linux storage behavior remains blocked.
 
+## R1 development · 0.9.1 review build and recovery safeguards
+
+Added guarded v1/v2 metadata snapshots, v3 downgrade checks, repeated staged and published content checks, AAPT2 minimum SDK and split dependency validation, inventory refresh checks, mixed-transport and comparison cancellation tests, Matroska structure checks, opt-in support facts and bilingual keyboard checks. Windows passed fmt, check, Clippy, 71 Rust tests, an additional empty WPD scan, frontend build and six offline layouts. SDK fixtures built locally. Physical transfers and operator consent remain unverified.
+

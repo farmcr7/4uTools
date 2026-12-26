@@ -171,6 +171,18 @@ try {
   }
   if (!buildOnly)
     try {
+      guard();
+      let rejected = false;
+      try {
+        device("install", "--user", "0", "-R", split);
+      } catch (error) {
+        // Connection errors, timeouts and installer denial are not evidence of split validation.
+        rejected = error.status > 0 && /INSTALL_(?:FAILED_INVALID_APK|FAILED_MISSING_SPLIT|PARSE_FAILED_BAD_MANIFEST)|[Mm]issing base APK/.test(
+          String(error.stdout) + String(error.stderr),
+        );
+      }
+      if (!rejected || list("-3")) throw Error("Split without base was not conclusively rejected");
+      console.log("Verified incomplete split rejection");
       install(1, base);
       install(2, update);
       for (const [cmd, flag] of [

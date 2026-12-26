@@ -28,6 +28,7 @@ import {
   type Facts,
   type Entry,
 } from "./workspace";
+import { compareSessions } from "./compare";
 import { Files, Apps } from "./Managers";
 type Snapshot = {
   adbServer: string;
@@ -72,6 +73,7 @@ export default function App() {
     [progress, tick] = useState<Progress>(),
     [report, store] = useState<{ key: string; data: Facts }>();
   const refreshing = useRef(false);
+  const stopComparing = useRef(false);
   const [comparing, compareBusy] = useState(false);
   const [comparison, compare] = useState<
     { target: Device; data?: Facts; issue?: string }[]
@@ -82,33 +84,17 @@ export default function App() {
     const list = targets.slice(0, 8);
     compare(list.map((target) => ({ target })));
     try {
-      for (const target of list) {
-        const { deviceId, sessionGeneration } = target;
-        try {
-          const data = await invoke<Facts>("operate", {
-            request: { kind: "facts", target: { deviceId, sessionGeneration } },
-          });
+      stopComparing.current = false;
+      await compareSessions(
+        list,
+        (target) =>
+          invoke<Facts>("operate", { request: { kind: "facts", target } }),
+        (item) =>
           compare((rows) =>
-            rows.map((row) => (row.target === target ? { target, data } : row)),
-          );
-        } catch (e) {
-          compare((rows) =>
-            rows.map((row) =>
-              row.target === target
-                ? { target, issue: typeof e === "string" ? e : "error.generic" }
-                : row,
-            ),
-          );
-          if (e === "cancelled") {
-            compare((rows) =>
-              rows.map((row) =>
-                row.data || row.issue ? row : { ...row, issue: "cancelled" },
-              ),
-            );
-            break;
-          }
-        }
-      }
+            rows.map((row) => (row.target === item.target ? item : row)),
+          ),
+        () => stopComparing.current,
+      );
     } finally {
       compareBusy(false);
     }
@@ -300,6 +286,15 @@ export default function App() {
         <section>
           <div className="split">
             <h2>{l("compare")}</h2>
+            {comparing && (
+              <button
+                onClick={() => {
+                  stopComparing.current = true;
+                }}
+              >
+                {l("stopComparison")}
+              </button>
+            )}
             <button
               disabled={
                 comparing || candidates.length < 2 || candidates.length > 8
@@ -450,11 +445,32 @@ export default function App() {
         <div className="brand" dir="ltr">
           <i>4</i>4uTools
         </div>
-        <nav>
+        <nav aria-label={l("navigation")}>
           {Object.keys(icons).map((k) => (
             <button
               key={k}
               aria-current={page === k ? "page" : undefined}
+              onKeyDown={(e) => {
+                const buttons = Array.from(
+                  e.currentTarget.parentElement!.querySelectorAll("button"),
+                );
+                const index = buttons.indexOf(e.currentTarget);
+                const right = locale === "ar" ? -1 : 1;
+                const change: Record<string, number> = {
+                  ArrowDown: 1,
+                  ArrowUp: -1,
+                  ArrowRight: right,
+                  ArrowLeft: -right,
+                  Home: -index,
+                  End: buttons.length - 1 - index,
+                };
+                if (Object.hasOwn(change, e.key)) {
+                  e.preventDefault();
+                  buttons[
+                    (index + change[e.key] + buttons.length) % buttons.length
+                  ].focus();
+                }
+              }}
               onClick={() => {
                 setPage(k);
                 requestAnimationFrame(() =>
@@ -510,11 +526,13 @@ export default function App() {
             {l("nav." + page)}
           </h1>
           {snapshot?.error && (
-            <div className="notice">{l(snapshot.error.messageKey)}</div>
+            <div role="alert" className="notice">
+              {l(snapshot.error.messageKey)}
+            </div>
           )}
           {(error || message) && (
             <div
-              role="status"
+              role={error ? "alert" : "status"}
               className={"split notice " + (error ? "warn" : "")}
             >
               <span>{l(error || message)}</span>

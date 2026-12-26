@@ -358,10 +358,15 @@ export function Apps() {
     wait(true);
     const ok = await run(
       update ? "install" : kind,
-      { name, update },
+      { name, update, version: focus?.version },
       l(kind) + " " + (name || "") + "\n" + l("danger"),
     );
     if (ok !== undefined) await load();
+    else {
+      set(undefined);
+      show(undefined);
+      info(undefined);
+    }
     wait(false);
   }
   const rows = items

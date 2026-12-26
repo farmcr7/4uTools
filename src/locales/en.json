@@ -321,5 +321,9 @@
   "portableRead": "This provider did not report write access.",
   "portableKeep": "Keep both on download conflicts. Otherwise stop.",
   "portableEmpty": "No visible items. Check the phone lock and USB mode.",
-  "portableLost": "Storage unavailable or changed. Unlock, reconnect or mount it, then browse again. Check partial copies first."
+  "portableLost": "Storage unavailable or changed. Unlock, reconnect or mount it, then browse again. Check partial copies first.",
+  "apkParts": "Select exactly one base APK and all required, distinct splits.",
+  "inventoryChanged": "The package changed or its version cannot be confirmed. Reload the inventory before retrying.",
+  "navigation": "Main navigation",
+  "stopComparison": "Stop after current read"
 }

@@ -147,10 +147,50 @@ fn redact_capture(raw: &str, serial: &str) -> String {
     for line in raw.lines() {
         let text = line.to_ascii_lowercase();
         let sensitive = (!id.is_empty() && text.contains(&id))
+            || text
+                .chars()
+                .any(|c| matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
+            || text
+                .split(|c: char| !c.is_ascii_hexdigit() && c != '-')
+                .any(|v| {
+                    uuid::Uuid::parse_str(v).is_ok()
+                        || (v.len() >= 16 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+                })
             || [
                 "authorization",
-                "bearer ",
+                "account",
+                "androidid",
+                "device_id",
+                "deviceid",
+                "advertisingid",
+                "user_id",
+                "email",
+                "phone=",
+                "msisdn",
+                "iccid",
+                "subscriber",
                 "cookie",
+                "refresh_token",
+                "credential",
+                "passcode",
+                "pairing code",
+                "/home/",
+                "/users/",
+                "\\users\\",
+                "/data/",
+                "/mnt/",
+                "/private/",
+                "/tmp/",
+                "geo:",
+                "tel:",
+                "mailto:",
+                "latitude",
+                "longitude",
+                "location=",
+                "android.provider.",
+                "intent {",
+                "extras=",
+                "bearer ",
                 "token",
                 "password",
                 "passwd",
@@ -399,6 +439,23 @@ pub fn inspect_recording(j: &Job) -> Result<Value> {
     let hash = crate::tools::digest_file(f, &j.cancel)?;
     Ok(json!({"size":size,"sha256":hash}))
 }
+// Finite EBML sizes only. A streaming or unfinished segment is not a
+// finalized recording. Never allocate using an untrusted element length.
+fn vint(data: &[u8]) -> Result<(u64, usize)> {
+    let first = *data.first().ok_or("verify")?;
+    let width = first.leading_zeros() as usize + 1;
+    if width > 8 || data.len() < width {
+        return Err("verify");
+    }
+    let mut size = u64::from(first & (0xffu16 >> width) as u8);
+    for &b in &data[1..width] {
+        size = (size << 8) | u64::from(b);
+    }
+    if size == (1u64 << (7 * width)) - 1 {
+        return Err("verify");
+    }
+    Ok((size, width))
+}
 fn verify_recording(file: &mut fs::File) -> Result<()> {
     use std::io::Read;
     let mut header = Vec::new();
@@ -407,17 +464,55 @@ fn verify_recording(file: &mut fs::File) -> Result<()> {
         .read_to_end(&mut header)
         .map_err(|_| "verify")?;
     let n = header.len();
+    let len = file.metadata().map_err(|_| "io")?.len();
+    let segment = header
+        .windows(4)
+        .position(|s| s == [0x18, 0x53, 0x80, 0x67])
+        .ok_or("verify")?
+        + 4;
+    let (size, width) = vint(&header[segment..])?;
+    if size.checked_add((segment + width) as u64) != Some(len) {
+        return Err("verify");
+    }
+    let start = segment + width;
     if n < 128
-        || !header.windows(4).any(|s| s == [0x1f, 0x43, 0xb6, 0x75])
         || !header.starts_with(&[0x1a, 0x45, 0xdf, 0xa3])
-        || !header[..n].windows(8).any(|s| s == b"matroska")
-        || !header[..n]
-            .windows(4)
-            .any(|s| s == [0x18, 0x53, 0x80, 0x67])
+        || !header[..segment].windows(8).any(|s| s == b"matroska")
     {
         return Err("verify");
     }
-    Ok(())
+    // Walk segment children. SeekHead can contain duplicate tag bytes.
+    let mut at = start;
+    let mut video = false;
+    for _ in 0..1024 {
+        let id_len = header.get(at).ok_or("verify")?.leading_zeros() as usize + 1;
+        if id_len > 4 {
+            return Err("verify");
+        }
+        let id = header.get(at..at + id_len).ok_or("verify")?;
+        at += id_len;
+        let (bytes, width) = vint(&header[at..])?;
+        at += width;
+        let end = at
+            .checked_add(usize::try_from(bytes).map_err(|_| "verify")?)
+            .ok_or("verify")?;
+        if end as u64 > len {
+            return Err("verify");
+        }
+        if id == [0x16, 0x54, 0xae, 0x6b] {
+            let tracks = header.get(at..end).ok_or("verify")?;
+            video = tracks.windows(3).any(|s| s == [0x83, 0x81, 1]);
+        }
+        if id == [0x1f, 0x43, 0xb6, 0x75] {
+            return if video && bytes >= 5 {
+                Ok(())
+            } else {
+                Err("verify")
+            };
+        }
+        at = end;
+    }
+    Err("verify")
 }
 // The system file manager owns MTP enumeration, conflict UI and transfer results.
 // No renderer-provided shell names, URIs or executable paths.
@@ -544,6 +639,14 @@ mod tests {
             "https://example.invalid/path",
             "2001:db8::1",
             "12345678901",
+            "Account fixture",
+            "C:\\Users\\fixture\\private",
+            "local /home/demo/report",
+            "file /data/data/app",
+            "00000000-0000-0000-0000-000000000001",
+            "advertisingId=example",
+            "0123456789abcdef",
+            "text\u{202e}hidden",
             "Frame ready",
         ];
         let out = super::redact_capture(&lines.join("\n"), "FIXTURE-ID");
@@ -609,7 +712,7 @@ mod tests {
             .unwrap()
             .into_temp_path();
         let path = tmp.to_path_buf();
-        let mut bytes = b"\x1a\x45\xdf\xa3matroska\x18\x53\x80\x67\x1f\x43\xb6\x75".to_vec();
+        let mut bytes=b"\x1a\x45\xdf\xa3matroska\x18\x53\x80\x67\x40\xee\x16\x54\xae\x6b\x83\x83\x81\x01\x1f\x43\xb6\x75\x89".to_vec();
         bytes.resize(256, 0);
         std::fs::write(&path, bytes).unwrap();
         super::verify_recording(&mut std::fs::File::open(&path).unwrap()).unwrap();
@@ -626,6 +729,24 @@ mod tests {
             Err("verify")
         );
         assert!(!dst.exists());
+    }
+    #[test]
+    fn truncated_finalized_recording_rejected() {
+        let mut bytes=b"\x1a\x45\xdf\xa3matroska\x18\x53\x80\x67\x40\xee\x16\x54\xae\x6b\x83\x83\x81\x01\x1f\x43\xb6\x75\x89".to_vec();
+        bytes.resize(255, 0);
+        let tmp = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(tmp.path(), bytes).unwrap();
+        assert_eq!(
+            super::verify_recording(&mut tmp.reopen().unwrap()),
+            Err("verify")
+        );
+    }
+    #[test]
+    fn invalid_or_streaming_recording_sizes_rejected() {
+        for data in [&[][..], &[0], &[255], &[0x40], &[0x7f, 0xff]] {
+            assert_eq!(super::vint(data), Err("verify"));
+        }
+        assert_eq!(super::vint(&[0x40, 0xee]), Ok((238, 2)));
     }
     #[test]
     fn refuses_large_non_video_file() {

@@ -254,9 +254,18 @@ impl Batch<'_, '_> {
                 }
                 self.flow.check()?;
                 staged
-                    .persist_noclobber(path)
+                    .persist_noclobber(&path)
                     .map_err(|e| io_error(e.error))?;
-                Ok(())
+                if crate::files::safe_local(dest, rel)? != path
+                    || self.flow.copy(
+                        fs::File::open(&path).map_err(io_error)?,
+                        std::io::sink(),
+                        n.size,
+                    )? != h
+                {
+                    return Err("verify");
+                }
+                fresh(self.provider, parent, n, self.flow)
             }
             _ => Err("unsupported"),
         }
@@ -510,6 +519,16 @@ mod tests {
             progress: &|_, _| {},
             until: Instant::now() + Duration::from_secs(5),
         }
+    }
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "read-only WPD enumeration in an interactive Windows profile"]
+    fn enumerate_wpd_without_logging_identifiers() {
+        let c = CancellationToken::default();
+        let mut p = native::Backend::new().expect("COM apartment");
+        let roots = children(&mut p, None, &flow(&c)).expect("WPD discovery");
+        assert!(roots.iter().all(|n| n.kind == Kind::Device));
+        println!("WPD device count {}", roots.len());
     }
     #[test]
     fn opaque_selection_rejects_replaced_or_missing_device() {

@@ -98,8 +98,9 @@ fn stage_apks(
     Ok(staged)
 }
 fn check_minimum(output: &str, api: u32) -> Result<()> {
-    if let Some(min) = output.lines().find_map(|s| {
+    for min in output.lines().filter_map(|s| {
         s.strip_prefix("sdkVersion:'")
+            .or_else(|| s.strip_prefix("minSdkVersion:'"))
             .and_then(|v| v.strip_suffix('\''))
     }) {
         if min.parse::<u32>().map_err(|_| "unsupported")? > api {
@@ -107,6 +108,67 @@ fn check_minimum(output: &str, api: u32) -> Result<()> {
         }
     }
     Ok(())
+}
+#[derive(Default)]
+struct Parts {
+    ids: std::collections::BTreeSet<String>,
+    required: Vec<String>,
+}
+impl Parts {
+    fn add(&mut self, output: &str) -> Result<()> {
+        let line = output.lines().next().ok_or("invalid")?;
+        let split = match line.split_once(" split=") {
+            None => "",
+            Some((_, tail)) => {
+                let value = tail
+                    .strip_prefix('\'')
+                    .and_then(|v| v.split_once('\''))
+                    .ok_or("apkParts")?
+                    .0;
+                if value.is_empty()
+                    || value.len() > 255
+                    || !value
+                        .bytes()
+                        .all(|v| v.is_ascii_alphanumeric() || matches!(v, b'.' | b'_'))
+                {
+                    return Err("apkParts");
+                }
+                value
+            }
+        };
+        if !self.ids.insert(split.into()) {
+            return Err("apkParts");
+        }
+        for l in output.lines().filter_map(|v| v.strip_prefix("uses-split:")) {
+            let id = l.split('\'').nth(1).ok_or("apkParts")?;
+            self.required.push(id.into());
+        }
+        Ok(())
+    }
+    fn complete(&self) -> Result<()> {
+        if !self.ids.contains("") || self.required.iter().any(|id| !self.ids.contains(id)) {
+            return Err("apkParts");
+        }
+        Ok(())
+    }
+}
+fn selected_version(rows: &[Value], name: &str, expected: &str) -> Result<()> {
+    let mut matches = rows.iter().filter(|v| v["name"] == name);
+    if expected.parse::<u64>().is_err()
+        || !matches
+            .next()
+            .is_some_and(|v| v["system"] == false && v["version"] == expected)
+        || matches.next().is_some()
+    {
+        return Err("inventoryChanged");
+    }
+    Ok(())
+}
+fn check_user(j: &Job, name: &str) -> Result<()> {
+    if listed(j, name, "-s")? {
+        return Err("restricted");
+    }
+    selected_version(&inventory(j, "-3")?, name, j.request.field("version")?)
 }
 fn install(j: &Job) -> Result<Value> {
     let req = &j.request;
@@ -132,6 +194,7 @@ fn install(j: &Job) -> Result<Value> {
         .parse::<u32>()
         .map_err(|_| "unsupported")?;
     let mut expected = None;
+    let mut parts = Parts::default();
     let mut hashes = vec![];
     for p in &files {
         if !p.is_file() || p.extension().and_then(|s| s.to_str()) != Some("apk") {
@@ -148,12 +211,14 @@ fn install(j: &Job) -> Result<Value> {
         )?;
         let data = String::from_utf8_lossy(&output);
         check_minimum(&data, api)?;
+        parts.add(&data)?;
         let (name, version) = apk_id(data.lines().next().ok_or("invalid")?)?;
         let pair = (name.to_string(), version.to_string());
         if expected.replace(pair.clone()).is_some_and(|v| v != pair) {
             return Err("invalid");
         }
     }
+    parts.complete()?;
     let (name, version) = expected.ok_or("invalid")?;
     let update = req.flag("update");
     if listed(j, &name, "-s")? || listed(j, &name, "-3")? != update {
@@ -161,6 +226,17 @@ fn install(j: &Job) -> Result<Value> {
     }
     if update && req.field("name")? != name {
         return Err("target");
+    }
+    if update {
+        check_user(j, &name)?;
+        if req
+            .field("version")?
+            .parse::<u64>()
+            .map_err(|_| "invalid")?
+            > version.parse::<u64>().map_err(|_| "invalid")?
+        {
+            return Err("restricted");
+        }
     }
     j.authorize(
         if update { "update" } else { "install" },
@@ -191,6 +267,9 @@ fn install(j: &Job) -> Result<Value> {
     if listed(j, &name, "-s")? || listed(j, &name, "-3")? != update {
         return Err("restricted");
     }
+    if update {
+        check_user(j, &name)?;
+    }
     j.progress(1, 3);
     let output = j.adb(&args, 300)?;
     if !String::from_utf8_lossy(&output)
@@ -204,6 +283,10 @@ fn install(j: &Job) -> Result<Value> {
         .iter()
         .any(|p| p["name"] == name && p["version"] == version)
     {
+        return Err("verify");
+    }
+    let paths = j.text(&["shell", "pm", "path", "--user", "0", &name])?;
+    if paths.lines().count() != files.len() || !paths.lines().all(|s| s.starts_with("package:")) {
         return Err("verify");
     }
     j.progress(3, 3);
@@ -233,9 +316,7 @@ pub fn workflow(j: &Job) -> Result<Value> {
         );
     }
     r.confirm()?;
-    if !listed(j, name, "-3")? || listed(j, name, "-s")? {
-        return Err("restricted");
-    }
+    check_user(j, name)?;
     let (cmd, flag, want) = match r.kind.as_str() {
         "uninstall" => ("uninstall", "-3", false),
         "enable" => ("enable", "-e", true),
@@ -243,9 +324,7 @@ pub fn workflow(j: &Job) -> Result<Value> {
         _ => return Err("invalid"),
     };
     j.authorize(&r.kind, "danger", name)?;
-    if !listed(j, name, "-3")? || listed(j, name, "-s")? {
-        return Err("restricted");
-    }
+    check_user(j, name)?;
     let result = j.text(&["shell", "pm", cmd, "--user", "0", name])?;
     if !result.contains(if cmd == "uninstall" {
         "Success"
@@ -271,7 +350,36 @@ mod tests {
         assert_eq!(std::fs::read(&staged[0]).unwrap(), b"sample");
     }
     #[test]
+    fn split_sets_and_inventory_must_be_complete_and_current() {
+        let mut parts = Parts::default();
+        parts.add("package: name='demo' split='config.en'").unwrap();
+        assert_eq!(parts.complete(), Err("apkParts"));
+        assert_eq!(
+            parts.add("package: name='demo' split='config.en'"),
+            Err("apkParts")
+        );
+        parts
+            .add("package: name='demo'\nuses-split:'extra'")
+            .unwrap();
+        assert_eq!(parts.complete(), Err("apkParts"));
+        parts.add("package: name='demo' split='extra'").unwrap();
+        parts.complete().unwrap();
+        assert_eq!(parts.add("package: name='demo'"), Err("apkParts"));
+        let rows = parse("package:demo versionCode:14", false);
+        assert_eq!(selected_version(&rows, "demo", "14"), Ok(()));
+        for bad in ["13", "", "15"] {
+            assert_eq!(
+                selected_version(&rows, "demo", bad),
+                Err("inventoryChanged")
+            );
+        }
+        assert!(
+            selected_version(&parse("package:demo versionCode:14", true), "demo", "14").is_err()
+        );
+    }
+    #[test]
     fn minimum_sdk_rejects_newer_platform() {
+        assert_eq!(check_minimum("minSdkVersion:'35'", 34), Err("apkSdk"));
         assert_eq!(check_minimum("package\nsdkVersion:'35'", 34), Err("apkSdk"));
         assert_eq!(check_minimum("sdkVersion:'34'", 34), Ok(()));
         assert_eq!(

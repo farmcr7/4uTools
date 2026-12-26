@@ -939,6 +939,13 @@ pub fn workflow(j: &Job) -> Result<Value> {
     })?;
     Ok(value)
 }
+fn verify_staged(path: &Path, entry: &Entry, cancel: &CancellationToken) -> Result<()> {
+    let meta = fs::symlink_metadata(path).map_err(|_| "io")?;
+    if !meta.is_file() || meta.len() != entry.size || digest(path, cancel)? != entry.sha256 {
+        return Err("verify");
+    }
+    Ok(())
+}
 fn apply(j: &Job, plan: Plan) -> Result<Value> {
     let down = matches!(plan.kind.as_str(), "backup" | "pull");
     let base = plan.root.parent().unwrap_or(&plan.root);
@@ -967,23 +974,25 @@ fn apply(j: &Job, plan: Plan) -> Result<Value> {
                     .map_err(|_| "io")?
                     .into_temp_path();
                 j.adb(&["pull", dest, string(&tmp)?], 1800)?;
-                if digest(&tmp, &j.cancel)? != item.entry.sha256
-                    || fs::metadata(&tmp).map_err(|_| "io")?.len() != item.entry.size
-                {
-                    return Err("verify");
-                }
-                j.refresh()?;
-                if safe_local(&plan.root, &item.entry.path)? != p
-                    || local_hash(&p, &j.cancel)? != item.prior
-                {
-                    return Err("conflict");
-                }
+                verify_staged(&tmp, &item.entry, &j.cancel)?;
                 fs::OpenOptions::new()
                     .write(true)
                     .open(&tmp)
                     .map_err(|_| "io")?
                     .sync_all()
-                    .map_err(|_| "io")?;
+                    .map_err(|e| {
+                        if e.kind() == std::io::ErrorKind::StorageFull {
+                            "storageFull"
+                        } else {
+                            "io"
+                        }
+                    })?;
+                j.refresh()?;
+                if j.remote_hash(dest)?.as_ref() != Some(&item.entry.sha256) {
+                    return Err("verify");
+                }
+                check_download(&plan.root, item, &j.cancel)?;
+                verify_staged(&tmp, &item.entry, &j.cancel)?;
                 j.check()?;
                 if item.prior.is_some() {
                     tmp.persist(&p)
@@ -1007,7 +1016,12 @@ fn apply(j: &Job, plan: Plan) -> Result<Value> {
                 if digest(&item.local, &j.cancel)? != item.entry.sha256 {
                     return Err("verify");
                 }
+                if j.remote_hash(&temp)?.is_some() {
+                    return Err("conflict");
+                }
                 j.adb(&["push", string(&p)?, &temp], 1800)?;
+                j.refresh()?;
+                verify_staged(&p, &item.entry, &j.cancel)?;
                 if j.remote_hash(&temp)?.as_ref() != Some(&item.entry.sha256) {
                     return Err("verify");
                 }
@@ -1142,6 +1156,22 @@ mod tests {
             sibling("dir/.file", "12345678").unwrap(),
             "dir/.file-12345678"
         );
+    }
+    #[test]
+    fn staged_replacement_after_initial_verification_is_rejected() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("stage");
+        let c = CancellationToken::default();
+        fs::write(&p, b"good").unwrap();
+        let e = Entry {
+            dir: false,
+            path: "stage".into(),
+            size: 4,
+            sha256: digest(&p, &c).unwrap(),
+        };
+        verify_staged(&p, &e, &c).unwrap();
+        fs::write(&p, b"evil").unwrap();
+        assert_eq!(verify_staged(&p, &e, &c), Err("verify"));
     }
     #[test]
     fn directory_drift_blocks_download_before_any_overwrite() {

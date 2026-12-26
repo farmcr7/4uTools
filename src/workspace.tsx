@@ -538,7 +538,7 @@ export function Wireless() {
       </div>
       {device?.serial.includes(":") && ready && (
         <div className="tool">
-          <bdi>{device.serial}</bdi>{" "}
+          <bdi>••••••</bdi>{" "}
           <button
             disabled={wireBusy || !canConnect}
             onClick={() => act("disconnect", device.serial)}
@@ -666,7 +666,7 @@ export function Diagnostics({ facts }: { facts: Facts }) {
   const { l, device, server, run, call, ready } = useWorkspace();
   const [logs, set] = useState(""),
     [id, show] = useState(false),
-    [details, includeFacts] = useState(true),
+    [details, includeFacts] = useState(false),
     [include, add] = useState(false),
     [saved, result] = useState("");
   const preview = JSON.stringify(

@@ -56,6 +56,24 @@ async function exercise(catalogs) {
       ];
       const buttons = [...document.querySelectorAll("nav button")];
       check(buttons.length === pages.length);
+      step = "navigation-" + lang;
+      buttons[0].focus();
+      for (const [key, index] of [
+        [lang === "ar" ? "ArrowLeft" : "ArrowRight", 1],
+        ["End", 9],
+        ["Home", 0],
+        ["ArrowUp", 9],
+        ["ArrowDown", 0],
+      ]) {
+        document.activeElement.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        check(document.activeElement === buttons[index]);
+      }
       for (const [index, page] of pages.entries()) {
         step = lang + "-" + page;
         const button = buttons[index];
@@ -74,6 +92,13 @@ async function exercise(catalogs) {
             control.getAttribute("aria-label") ||
               control.closest("label") ||
               control.textContent.trim(),
+          );
+        }
+        for (const control of document.querySelectorAll(
+          "main button:enabled, main select:enabled, main input:enabled, main textarea:enabled",
+        )) {
+          check(
+            control.tabIndex >= 0 && control.getBoundingClientRect().width > 0,
           );
         }
         if (page === "settings")
@@ -116,7 +141,7 @@ const server = createServer((req, res) => {
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 try {
-  for (const width of [760, 1220]) {
+  for (const width of [760, 1220, 814, 610, 507, 380]) {
     const dir = mkdtempSync(join(tmpdir(), "fourutools-ui-"));
     try {
       const child = spawn(
@@ -129,6 +154,7 @@ try {
           "--disable-extensions",
           "--user-data-dir=" + dir,
           "--window-size=" + width + ",800",
+          "--screen-info={1920x1080}",
           "--virtual-time-budget=9000",
           "--dump-dom",
           "http://127.0.0.1:" + server.address().port + "/",
