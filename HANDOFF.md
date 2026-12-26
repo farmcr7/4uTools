@@ -72,3 +72,7 @@ Added shared-storage enumeration, bounded recursive plans, local picker grants, 
 
 Added primary-user package queries and guarded changes, AAPT2 identity checks, supervised scrcpy, bounded logcat, explicit PNG and JSON exports, and OS file-manager launch for MTP. Package parser test passed on Windows. The desktop owns MTP copy outcomes. Android, audio, control, screen recording and wireless flows require real-device validation.
 
+## R1 development · Bilingual desktop workspace
+
+Replaced planned navigation with session-aware workspaces, confirmations, transfer previews, queue activity, tool onboarding, light/dark preferences and redacted-by-default report composition. Locale and TypeScript build checks passed before final formatting. Audit identified Vite advisories. Updated to 7.3.8 within the existing major, with zero findings on install.
+
