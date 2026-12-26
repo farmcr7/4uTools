@@ -129,6 +129,35 @@ fn remote(rel: &str) -> Result<String> {
 fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
+// Keep ADB commands linear in validated path bytes. Expanding every prefix
+// independently can exceed the Windows command line limit before ADB starts.
+fn link_check(path: &str) -> Result<String> {
+    if path == ROOT {
+        return Ok("echo ok".into());
+    }
+    let rel = path.strip_prefix("/sdcard/").ok_or("invalid")?;
+    validate(rel)?;
+    let names = rel.split('/').map(quote).collect::<Vec<_>>().join(" ");
+    Ok(format!(
+        r#"p=/sdcard; for n in {names}; do p="$p/$n"; [ ! -L "$p" ] || exit 1; done; echo ok"#
+    ))
+}
+fn stat_batch(paths: &[&str]) -> (usize, String) {
+    let mut args = String::new();
+    let mut count = 0;
+    for path in paths.iter().take(32) {
+        let q = quote(&format!("/sdcard/{path}"));
+        if count > 0 && args.len() + 1 + q.len() > 8192 {
+            break;
+        }
+        if count > 0 {
+            args.push(' ');
+        }
+        args.push_str(&q);
+        count += 1;
+    }
+    (count, args)
+}
 fn string(p: &Path) -> Result<&str> {
     p.to_str().ok_or("invalid")
 }
@@ -306,6 +335,45 @@ mod hardware {
                 return Err("root");
             }
             println!("Verified root, directory and recursive listing");
+            if std::env::var_os("FOURUTOOLS_TEST_EMULATOR").is_some() {
+                let downloads = tempfile::tempdir().map_err(|_| "io")?;
+                let dest = downloads.path().join(path);
+                write_new(&dest, b"prior contents")?;
+                let prior = digest(&dest, &j.cancel)?;
+                let token = uuid::Uuid::new_v4().to_string();
+                let alt = downloads.path().join(sibling(path, &token)?);
+                for policy in ["skipExisting", "keepBoth", "overwrite"] {
+                    let mut plan = Plan {
+                        token: token.clone(),
+                        kind: "pull".into(),
+                        target: target.clone(),
+                        root: downloads.path().into(),
+                        items: vec![Item {
+                            local: dest.clone(),
+                            entry: entry.clone(),
+                            remote: format!("{dir}/{path}"),
+                            prior: Some(prior.clone()),
+                        }],
+                    };
+                    let skipped = resolve_conflicts(&mut plan, policy)?;
+                    let published = apply(&j, plan)?;
+                    if published["count"] != 1 - skipped
+                        || digest(&dest, &j.cancel)?
+                            != (if policy == "overwrite" {
+                                &entry.sha256
+                            } else {
+                                &prior
+                            })
+                            .as_str()
+                    {
+                        return Err("conflict");
+                    }
+                    if policy == "keepBoth" && digest(&alt, &j.cancel)? != entry.sha256 {
+                        return Err("verify");
+                    }
+                }
+                println!("Verified skip, keep-both and overwrite with a real ADB download");
+            }
             let base = work.path().join("backup");
             let files = base.join("files");
             transfer("backup", &files, path, entry)?;
@@ -461,20 +529,7 @@ impl Job<'_> {
         self.text(&["shell", cmd])
     }
     fn guard_path(&self, path: &str) -> Result<()> {
-        let mut current = ROOT.to_owned();
-        let mut check = String::new();
-        for name in path
-            .strip_prefix(ROOT)
-            .ok_or("invalid")?
-            .split('/')
-            .filter(|s| !s.is_empty())
-        {
-            current.push('/');
-            current.push_str(name);
-            check.push_str(&format!("[ ! -L {} ] && ", quote(&current)));
-        }
-        check.push_str("echo ok");
-        if self.shell(&check)? != "ok" {
+        if self.shell(&link_check(path)?)? != "ok" {
             return Err("restricted");
         }
         Ok(())
@@ -530,12 +585,11 @@ impl Job<'_> {
             }
         }
         let mut entries = vec![];
-        for chunk in paths.chunks(32) {
-            let args = chunk
-                .iter()
-                .map(|p| quote(&format!("/sdcard/{p}")))
-                .collect::<Vec<_>>()
-                .join(" ");
+        let mut remaining = paths.as_slice();
+        while !remaining.is_empty() {
+            let (count, args) = stat_batch(remaining);
+            let (chunk, rest) = remaining.split_at(count);
+            remaining = rest;
             let out = self.shell(&format!("stat -c '%F|%s' {args}"))?;
             if out.lines().count() != chunk.len() {
                 return Err("verify");
@@ -951,6 +1005,21 @@ fn apply(j: &Job, plan: Plan) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn deep_paths_and_stat_commands_respect_argument_budget() {
+        let rel = vec!["a'b $HOME;$(unused)".repeat(2); 48].join("/");
+        let path = remote(&rel).unwrap();
+        let cmd = link_check(&path).unwrap();
+        assert!(cmd.len() < 8192);
+        assert!(cmd.contains(&quote("a'b $HOME;$(unused)a'b $HOME;$(unused)")));
+        assert!(link_check("/sdcard2/other").is_err());
+        assert!(link_check("/sdcard/../x").is_err());
+        let paths = vec![rel.as_str(); 32];
+        let (count, args) = stat_batch(&paths);
+        assert!((1..32).contains(&count));
+        assert_eq!(args, vec![quote(&path); count].join(" "));
+        assert!(args.len() <= 8192);
+    }
     #[test]
     fn rejects_escape_and_private_storage() {
         for s in [

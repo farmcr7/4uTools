@@ -168,3 +168,7 @@ Checked the private a19e45c installer sizes, SHA-256 digests, notice digest and 
 
 0.9.0 is a private review candidate. Added skip, keep-both and overwrite plans, guarded MKV publication and offline inspection, tool rechecks, APK failure guidance, database integrity checks, onboarding, manual update channels and bilingual browser coverage. The 486-version evidence register, native exceptions and installer fixtures are release engineering inputs. Redistribution remains blocked. Windows local checks passed with 58 Rust tests, two hosted tests skipped, 312 paired locale keys and two offline browser sizes. See docs/release.md for checksums and docs/acceptance.md for pending physical and approval gates.
 
+## R1 development · Bound ADB path expansion
+
+Replaced repeated path prefixes with a linear sequence of quoted shell components and byte-budgeted stat groups. Added a depth and quoting regression, an emulator download conflict exercise and opt-in retention of four signed no-code APKs for manual dialog QA. Rebuilt both unsigned review installers. Windows passed 59 default Rust tests with two opt-in tests skipped, including all eight file unit tests. No current physical phone attached.
+
