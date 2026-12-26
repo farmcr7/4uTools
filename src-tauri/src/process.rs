@@ -427,7 +427,10 @@ impl ProcessTree {
 
     fn configure(&self, command: &mut Command) {
         use std::os::windows::process::CommandExt;
-        command.creation_flags(windows_sys::Win32::System::Threading::CREATE_SUSPENDED);
+        command.creation_flags(
+            windows_sys::Win32::System::Threading::CREATE_SUSPENDED
+                | windows_sys::Win32::System::Threading::CREATE_NO_WINDOW,
+        );
     }
 
     fn attach(&self, child: &Child) -> io::Result<()> {
@@ -477,17 +480,6 @@ pub fn successful_exit(outcome: &ProcessOutcome) -> bool {
     outcome.termination == ProcessTermination::Exited
         && outcome.exit_code == Some(0)
         && outcome.output_complete
-}
-
-pub fn safe_process_error(kind: ProcessFailureKind) -> &'static str {
-    match kind {
-        ProcessFailureKind::ExecutableMissing => "process executable was not found",
-        ProcessFailureKind::PermissionDenied => "process executable permission was denied",
-        ProcessFailureKind::SpawnFailed => "process could not be started",
-        ProcessFailureKind::TreeSetupFailed => "process tree cleanup could not be prepared",
-        ProcessFailureKind::WaitFailed => "process completion could not be observed",
-        ProcessFailureKind::CaptureFailed => "process output could not be safely captured",
-    }
 }
 
 #[cfg(test)]

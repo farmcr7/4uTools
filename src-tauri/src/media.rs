@@ -1,12 +1,11 @@
 use crate::{
     adb_server,
     engine::Job,
-    store::{Result, Store},
+    store::Result,
     tools::{run, Tool},
 };
 use serde_json::{json, Value};
 use std::{ffi::OsString, fs, io::Write, path::PathBuf};
-use tauri::Manager;
 
 fn destination(ext: &str) -> Result<PathBuf> {
     let root = rfd::FileDialog::new().pick_folder().ok_or("cancelled")?;
@@ -62,7 +61,7 @@ pub fn workflow(j: &Job) -> Result<Value> {
     if api < 21 || (r.flag("audio") && api < 30) {
         return Err("unsupported");
     }
-    let db = j.app.state::<Store>();
+    let db = j.db;
     let adb = Tool::load(&db, "adb")?;
     let tool = Tool::load(&db, "scrcpy")?;
     let help = run(

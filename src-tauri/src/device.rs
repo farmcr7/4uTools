@@ -37,6 +37,7 @@ pub struct Device {
     pub model: Option<String>,
     pub product: Option<String>,
     pub transport_id: Option<String>,
+    pub usb: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -101,6 +102,7 @@ impl DeviceRegistry {
                     if existing.state != DeviceState::Disconnected
                         && existing.freshness == ObservationFreshness::Current
                         && existing.state == device.state
+                        && existing.usb == device.usb
                         && existing.transport_id == device.transport_id =>
                 {
                     existing.session_generation
@@ -268,8 +270,11 @@ fn parse_device_line(line: &str) -> Option<Device> {
     let mut model = None;
     let mut product = None;
     let mut transport_id = None;
+    let mut usb = false;
     for field in fields {
-        if let Some(value) = field.strip_prefix("model:") {
+        if field.starts_with("usb:") {
+            usb = true;
+        } else if let Some(value) = field.strip_prefix("model:") {
             model = bounded_attribute(value);
         } else if let Some(value) = field.strip_prefix("product:") {
             product = bounded_attribute(value);
@@ -287,6 +292,7 @@ fn parse_device_line(line: &str) -> Option<Device> {
         model,
         product,
         transport_id,
+        usb,
     })
 }
 

@@ -2,12 +2,11 @@ use crate::{
     adb_server,
     device::*,
     engine::Job,
-    store::{Result, Store},
+    store::Result,
     tools::{run, Tool},
 };
 use serde_json::{json, Value};
 use std::net::SocketAddr;
-use tauri::Manager;
 
 fn prop<'a>(s: &'a str, k: &str) -> Option<&'a str> {
     s.lines()
@@ -78,7 +77,7 @@ pub fn wireless(j: &Job) -> Result<Value> {
     } else {
         None
     };
-    let tool = Tool::load(&j.app.state::<Store>(), "adb")?;
+    let tool = Tool::load(j.db, "adb")?;
     if !adb_server::compatible() {
         return Err("server");
     }

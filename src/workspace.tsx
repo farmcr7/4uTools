@@ -23,6 +23,7 @@ export type Device = {
   model?: string;
   product?: string;
   transportId?: string;
+  usb: boolean;
 };
 export type Facts = Record<string, string | number | null>;
 export type Entry = {
@@ -99,14 +100,27 @@ export function NeedDevice() {
   );
 }
 export function Mtp() {
-  const { l, call } = useWorkspace();
+  const { l, call, locale } = useWorkspace();
+  const [count, setCount] = useState<number>();
   return (
     <section className="split">
       <div>
         <h2>USB · MTP</h2>
         <p>{l("mtpHelp")}</p>
       </div>
-      <button onClick={() => call("open_mtp")}>{l("mtp")}</button>
+      <div className="actions">
+        <button
+          onClick={async () => setCount(await call<number>("portable_count"))}
+        >
+          {l("checkPortable")}
+        </button>
+        {count !== undefined && (
+          <span role="status">
+            {l("portable")} · {formatNumber(locale, count)}
+          </span>
+        )}
+        <button onClick={() => call("open_mtp")}>{l("mtp")}</button>
+      </div>
     </section>
   );
 }
@@ -179,6 +193,12 @@ export function Preferences() {
                     {tool.path}
                     <br />
                     {tool.hash}
+                    <br />
+                    {name === "scrcpy"
+                      ? "https://github.com/Genymobile/scrcpy"
+                      : name === "aapt2"
+                        ? "https://developer.android.com/tools/aapt2"
+                        : "https://developer.android.com/tools/releases/platform-tools"}
                   </code>
                 </details>
               )}

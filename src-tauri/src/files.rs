@@ -1,9 +1,5 @@
 use crate::{
-    device::DeviceTarget,
-    engine::Job,
-    process::CancellationToken,
-    store::{Result, Store},
-    tools::digest,
+    device::DeviceTarget, engine::Job, process::CancellationToken, store::Result, tools::digest,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -13,7 +9,6 @@ use std::{
     path::{Path, PathBuf},
     sync::Mutex,
 };
-use tauri::Manager;
 const LIMIT: usize = 4096;
 const ROOT: &str = "/sdcard";
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -122,6 +117,142 @@ fn local_hash(p: &Path, c: &CancellationToken) -> Result<Option<String>> {
         Ok(None)
     }
 }
+/// Opt-in only. Uses one authorized device and an exclusively created disposable directory.
+/// Never print serials, inventories, command output or device paths.
+#[cfg(test)]
+mod hardware {
+    use super::*;
+    use crate::{
+        device::*,
+        engine::{Queue, Request},
+        store::Store,
+        tools::Tool,
+    };
+    use std::sync::Arc;
+    #[test]
+    #[ignore = "requires explicit opt-in and one authorized test phone"]
+    fn android_roundtrip() {
+        let expected = std::env::var("FOURUTOOLS_TEST_ADB_SHA256").expect("verify adb first");
+        let adb = Tool::candidate("adb", false).unwrap();
+        assert_eq!(adb.hash, expected.to_lowercase());
+        let db = Store::open(Path::new(":memory:")).unwrap();
+        adb.approve(&db).unwrap();
+        let devices = Arc::new(Mutex::new(DeviceRegistry::default()));
+        let snap = discover_devices(&devices);
+        assert_eq!(snap.devices.len(), 1);
+        let d = &snap.devices[0];
+        assert_eq!(d.state, DeviceState::Authorized);
+        let target = DeviceTarget {
+            device_id: d.device_id.clone(),
+            session_generation: d.session_generation,
+        };
+        let mut j = Job {
+            db: &db,
+            queue: &Queue::default(),
+            plans: &Plans::default(),
+            devices,
+            emit: &|_, _| {},
+            id: uuid::Uuid::new_v4().to_string(),
+            request: Request {
+                target: Some(target.clone()),
+                confirmed: false,
+                kind: "facts".into(),
+                data: Value::Null,
+            },
+            cancel: Default::default(),
+        };
+        let facts = j.execute().unwrap();
+        for k in [
+            "manufacturer",
+            "model",
+            "android",
+            "api",
+            "battery",
+            "health",
+            "charge",
+            "capacity",
+            "available",
+            "resolution",
+            "density",
+            "uptime",
+        ] {
+            assert!(!facts[k].is_null(), "missing {k}")
+        }
+        println!(
+            "Device facts present. Android {}, API {}",
+            facts["android"], facts["api"]
+        );
+        j.request.kind = "packages".into();
+        let packages = j.execute().unwrap();
+        assert!(packages
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["system"] == true));
+        drop(packages);
+        println!("Inventory returned system packages");
+        let rel = format!("Download/4uTools-test-{}", uuid::Uuid::new_v4());
+        let dir = remote(&rel).unwrap();
+        j.guard_path(&dir).unwrap();
+        j.shell(&format!("mkdir {}", quote(&dir))).unwrap();
+        let work = tempfile::tempdir().unwrap();
+        let result = (|| -> Result<()> {
+            let path = "sample file.txt";
+            let local = work.path().join(path);
+            write_new(&local, b"4uTools fixture\n")?;
+            let mut entries = vec![];
+            local_entries(work.path(), path.into(), &mut entries, &j.cancel)?;
+            let entry = entries.remove(0);
+            let transfer = |kind: &str, root: &Path, name: &str, entry: Entry| -> Result<()> {
+                let remote = format!("{dir}/{name}");
+                let item = Item {
+                    local: root.join(&entry.path),
+                    entry,
+                    remote,
+                    prior: None,
+                };
+                apply(
+                    &j,
+                    Plan {
+                        token: String::new(),
+                        kind: kind.into(),
+                        target: target.clone(),
+                        items: vec![item],
+                        root: root.into(),
+                    },
+                )?;
+                Ok(())
+            };
+            transfer("push", work.path(), path, entry.clone())?;
+            println!("Verified push");
+            let rows = j.list(&rel, false)?;
+            if rows.len() != 1 || rows[0].size != entry.size {
+                return Err("list");
+            }
+            if j.list(&rel, true)?.len() != 2 {
+                return Err("recursive");
+            }
+            if j.list("", false)?.is_empty() {
+                return Err("root");
+            }
+            println!("Verified root, directory and recursive listing");
+            let base = work.path().join("backup");
+            let files = base.join("files");
+            transfer("backup", &files, path, entry)?;
+            let mut m = manifest(&base, &j.cancel)?;
+            println!("Verified selective backup and manifest");
+            transfer("restore", &files, "restored.txt", m.entries.remove(0))?;
+            println!("Verified restore");
+            Ok(())
+        })();
+        for name in ["sample file.txt", "restored.txt"] {
+            j.shell(&format!("rm -f {}", quote(&format!("{dir}/{name}"))))
+                .unwrap();
+        }
+        j.shell(&format!("rmdir {}", quote(&dir))).unwrap();
+        result.unwrap()
+    }
+}
 fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
     use std::io::Write;
     let mut file = fs::File::create_new(path).map_err(|_| "io")?;
@@ -164,17 +295,31 @@ fn manifest(base: &Path, c: &CancellationToken) -> Result<Manifest> {
             return Err("verify");
         }
     }
+    if read("checksums/SHA256SUMS")? != checksums(&m.entries).as_bytes() {
+        return Err("verify");
+    }
+    let meta: Value =
+        serde_json::from_slice(&read("metadata/format.json")?).map_err(|_| "verify")?;
+    if meta["version"] != 1 || meta["algorithm"] != "SHA-256" {
+        return Err("verify");
+    }
     Ok(m)
+}
+fn checksums(entries: &[Entry]) -> String {
+    let mut list = String::new();
+    for e in entries.iter().filter(|e| !e.dir) {
+        list.push_str(&format!("{}  {}\n", e.sha256, e.path))
+    }
+    list
 }
 fn backup_index(root: &Path, entries: Vec<Entry>) -> Result<()> {
     for folder in ["metadata", "checksums"] {
         fs::create_dir(root.join(folder)).map_err(|_| "io")?
     }
-    let mut list = String::new();
-    for e in entries.iter().filter(|e| !e.dir) {
-        list.push_str(&format!("{}  {}\n", e.sha256, e.path))
-    }
-    write_new(&root.join("checksums/SHA256SUMS"), list.as_bytes())?;
+    write_new(
+        &root.join("checksums/SHA256SUMS"),
+        checksums(&entries).as_bytes(),
+    )?;
     write_new(
         &root.join("metadata/format.json"),
         br#"{"version":1,"transport":"adb","algorithm":"SHA-256"}"#,
@@ -195,7 +340,7 @@ fn backup_index(root: &Path, entries: Vec<Entry>) -> Result<()> {
             .as_bytes(),
     )
 }
-impl Job {
+impl Job<'_> {
     fn shell(&self, cmd: &str) -> Result<String> {
         self.text(&["shell", cmd])
     }
@@ -335,7 +480,7 @@ fn local_entries(
 
 pub fn workflow(j: &Job) -> Result<Value> {
     let req = &j.request;
-    let plans = j.app.state::<Plans>();
+    let plans = j.plans;
     if req.kind == "apply" {
         req.confirm()?;
         let plan = plans
@@ -364,7 +509,7 @@ pub fn workflow(j: &Job) -> Result<Value> {
     let mut entries = vec![];
     let mut dialog = rfd::FileDialog::new();
     if matches!(kind, "backup" | "restore") {
-        if let Some(dir) = j.app.state::<Store>().get("backup")? {
+        if let Some(dir) = j.db.get("backup")? {
             dialog = dialog.set_directory(dir)
         }
     }
@@ -470,7 +615,7 @@ pub fn workflow(j: &Job) -> Result<Value> {
 }
 fn apply(j: &Job, plan: Plan) -> Result<Value> {
     let down = matches!(plan.kind.as_str(), "backup" | "pull");
-    let base = plan.root.parent().ok_or("invalid")?;
+    let base = plan.root.parent().unwrap_or(&plan.root);
     if plan.kind == "backup" {
         fs::create_dir(base).map_err(|_| "conflict")?;
         fs::create_dir(&plan.root).map_err(|_| "io")?;
@@ -490,10 +635,14 @@ fn apply(j: &Job, plan: Plan) -> Result<Value> {
             };
             fs::create_dir_all(dir).map_err(|_| "io")?;
             if !item.entry.dir {
-                let tmp = tempfile::NamedTempFile::new_in(dir).map_err(|_| "io")?;
-                j.adb(&["pull", dest, string(tmp.path())?], 1800)?;
-                if digest(tmp.path(), &j.cancel)? != item.entry.sha256
-                    || tmp.as_file().metadata().map_err(|_| "io")?.len() != item.entry.size
+                // adb pull may unlink and recreate the destination. Close the original
+                // handle and verify the resulting path, never the old inode.
+                let tmp = tempfile::NamedTempFile::new_in(dir)
+                    .map_err(|_| "io")?
+                    .into_temp_path();
+                j.adb(&["pull", dest, string(&tmp)?], 1800)?;
+                if digest(&tmp, &j.cancel)? != item.entry.sha256
+                    || fs::metadata(&tmp).map_err(|_| "io")?.len() != item.entry.size
                 {
                     return Err("verify");
                 }
@@ -501,7 +650,12 @@ fn apply(j: &Job, plan: Plan) -> Result<Value> {
                 if local_hash(&p, &j.cancel)? != item.prior {
                     return Err("conflict");
                 }
-                tmp.as_file().sync_all().map_err(|_| "io")?;
+                fs::OpenOptions::new()
+                    .write(true)
+                    .open(&tmp)
+                    .map_err(|_| "io")?
+                    .sync_all()
+                    .map_err(|_| "io")?;
                 if item.prior.is_some() {
                     tmp.persist(&p)
                 } else {

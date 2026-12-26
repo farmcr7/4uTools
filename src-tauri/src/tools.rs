@@ -36,12 +36,29 @@ pub fn detect(name: &str) -> Option<PathBuf> {
             paths.extend([dir.join("resources").join(&exe), dir.join(&exe)])
         }
     }
+    let mut roots = Vec::new();
+    #[cfg(windows)]
+    roots.push(PathBuf::from(r"C:\Android\Sdk"));
     for key in ["ANDROID_HOME", "ANDROID_SDK_ROOT", "LOCALAPPDATA"] {
         if let Some(p) = env::var_os(key) {
             let mut root = PathBuf::from(p);
             if key == "LOCALAPPDATA" {
                 root.push("Android/Sdk")
             }
+            roots.push(root);
+        }
+    }
+    for root in roots.into_iter().rev() {
+        if name == "aapt2" {
+            if let Ok(versions) = std::fs::read_dir(root.join("build-tools")) {
+                let mut dirs = versions
+                    .flatten()
+                    .map(|d| d.path().join(&exe))
+                    .collect::<Vec<_>>();
+                dirs.sort();
+                paths.extend(dirs.into_iter().rev());
+            }
+        } else {
             paths.push(root.join("platform-tools").join(&exe));
         }
     }
@@ -90,7 +107,11 @@ pub fn run(
     } else {
         ProcessRunner.run(req, c)
     }
-    .map_err(|e| safe_process_error(e.kind))?;
+    .map_err(|e| match e.kind {
+        ProcessFailureKind::ExecutableMissing => "missing",
+        ProcessFailureKind::PermissionDenied => "restricted",
+        _ => "execution",
+    })?;
     if o.termination == ProcessTermination::Cancelled {
         return Err("cancelled");
     }
@@ -158,7 +179,11 @@ impl Tool {
             "adb" => line == "Android Debug Bridge version 1.0.41",
             "aapt2" => line.starts_with("Android Asset Packaging Tool (aapt) 2"),
             "fastboot" => line.starts_with("fastboot version "),
-            "scrcpy" => line.starts_with("scrcpy 3.") || line.starts_with("scrcpy 4."),
+            "scrcpy" => {
+                line.starts_with("scrcpy 3.")
+                    || line.starts_with("scrcpy 4.")
+                    || line.starts_with("scrcpy 5.")
+            }
             _ => false,
         };
         if !ok {

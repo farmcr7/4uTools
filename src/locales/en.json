@@ -207,7 +207,7 @@
   "uninstall": "Uninstall",
   "danger": "Only install trusted APKs. Removing apps may erase data. Changing availability can interrupt other apps. Verify the device and package.",
   "mirror": "Start scrcpy",
-  "screenNote": "Requires approved scrcpy 3 or 4 and ADB. Audio needs Android 11+. Device policy can block input, audio or protected screens. Close the mirror window to finalize a recording. Forced cancellation may damage it.",
+  "screenNote": "Requires approved scrcpy 3–5 and ADB. Audio needs Android 11+. Device policy can block input, audio or protected screens. Close the mirror window to finalize a recording. Forced cancellation may damage it.",
   "size": "Max edge (px)",
   "fps": "Frames per second",
   "rate": "Video bitrate",
@@ -229,5 +229,12 @@
   "endpoint": "IP address and port",
   "pairCode": "Six-digit pairing code",
   "toolsInfo": "Platform Tools (adb, fastboot) and Build Tools (aapt2) · Android SDK terms. scrcpy · Genymobile · Apache-2.0. Install separately. Fastboot detection only.",
-  "aboutNote": "Development build · Manual updates only. No firmware flashing, unlocking, private app extraction or full-device backup. Device compatibility is unverified until tested."
+  "aboutNote": "Development build · Manual updates only. No firmware flashing, unlocking, private app extraction or full-device backup. Device compatibility is unverified until tested.",
+  "portable": "Portable devices reported by the OS",
+  "checkPortable": "Check portable devices",
+  "compat": "Compatibility evidence",
+  "experimental": "Experimental",
+  "unknown": "Unknown",
+  "ops": "Transport details",
+  "pathHint": "Choose the backup folder itself. Keep backup files and reports together."
 }

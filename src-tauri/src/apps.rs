@@ -1,10 +1,9 @@
 use crate::{
     engine::Job,
-    store::{Result, Store},
+    store::Result,
     tools::{digest, run, Tool},
 };
 use serde_json::{json, Value};
-use tauri::Manager;
 
 fn package(s: &str) -> Result<&str> {
     if s.len() > 255
@@ -72,7 +71,7 @@ fn apk_id(line: &str) -> Result<(&str, &str)> {
 fn install(j: &Job) -> Result<Value> {
     let req = &j.request;
     req.confirm()?;
-    let tool = Tool::load(&j.app.state::<Store>(), "aapt2")?;
+    let tool = Tool::load(j.db, "aapt2")?;
     let files = rfd::FileDialog::new()
         .add_filter("APK", &["apk"])
         .pick_files()

@@ -1,3 +1,5 @@
+mod portable;
+use portable::portable_count;
 mod apps;
 mod media;
 use media::{export_report, open_mtp};
@@ -13,7 +15,7 @@ mod tools;
 use engine::{Job, Queue, Request};
 use serde_json::{json, Value};
 use store::Store;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tools::Tool;
 
 use device::{
@@ -108,16 +110,25 @@ async fn operate(
     request: Request,
     state: State<'_, AppState>,
 ) -> store::Result<Value> {
-    let job = Job {
-        app,
-        id: uuid::Uuid::new_v4().to_string(),
-        request,
-        cancel: Default::default(),
-        devices: state.devices.clone(),
-    };
-    tauri::async_runtime::spawn_blocking(move || job.execute())
-        .await
-        .map_err(|_| "internal")?
+    let devices = state.devices.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let emit = |name: &str, value: Value| {
+            let _ = app.emit(name, value);
+        };
+        let job = Job {
+            db: &app.state::<Store>(),
+            queue: &app.state::<Queue>(),
+            plans: &app.state::<files::Plans>(),
+            emit: &emit,
+            id: uuid::Uuid::new_v4().to_string(),
+            request,
+            cancel: Default::default(),
+            devices,
+        };
+        job.execute()
+    })
+    .await
+    .map_err(|_| "internal")?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -134,6 +145,7 @@ pub fn run() {
         .manage(Pending::default())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
+            portable_count,
             open_mtp,
             export_report,
             list_devices,

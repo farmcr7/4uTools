@@ -13,7 +13,6 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Default)]
 pub struct Queue(Mutex<VecDeque<(String, CancellationToken)>>);
@@ -94,18 +93,19 @@ impl Request {
         }
     }
 }
-pub struct Job {
-    pub app: AppHandle,
+pub struct Job<'a> {
+    pub db: &'a Store,
+    pub queue: &'a Queue,
+    pub plans: &'a crate::files::Plans,
+    pub emit: &'a (dyn Fn(&str, Value) + Sync),
     pub id: String,
     pub request: Request,
     pub cancel: CancellationToken,
     pub devices: Arc<Mutex<DeviceRegistry>>,
 }
-impl Job {
+impl Job<'_> {
     pub fn progress(&self, done: usize, total: usize) {
-        let _ = self
-            .app
-            .emit("progress", json!({"id":self.id,"done":done,"total":total}));
+        (self.emit)("progress", json!({"id":self.id,"done":done,"total":total}));
     }
     pub fn check(&self) -> Result<()> {
         if self.cancel.is_cancelled() {
@@ -127,7 +127,7 @@ impl Job {
         self.device()
     }
     pub fn adb(&self, args: &[&str], seconds: u64) -> Result<Vec<u8>> {
-        let adb = Tool::load(&self.app.state::<Store>(), "adb")?;
+        let adb = Tool::load(self.db, "adb")?;
         let path = adb.verified(&self.cancel)?;
         let d = self.refresh()?;
         if !adb_server::compatible() {
@@ -163,12 +163,13 @@ impl Job {
             "plan" | "browse" | "apply" => crate::files::workflow(self),
             _ => Err("invalid"),
         }?;
+        (self.emit)("job", json!({"id":self.id,"status":"verifying"}));
         self.refresh()?;
         Ok(value)
     }
     pub fn execute(&self) -> Result<Value> {
-        let db = self.app.state::<Store>();
-        let q = self.app.state::<Queue>();
+        let db = self.db;
+        let q = self.queue;
         let lease = q.enter(&self.id, &self.cancel)?;
         let kind = self.request.kind.as_str();
         if !matches!(
@@ -203,7 +204,7 @@ impl Job {
                 kind
             };
             db.job(&self.id, label, status)?;
-            let _ = self.app.emit("job", json!({"id":self.id,"status":status}));
+            (self.emit)("job", json!({"id":self.id,"status":status}));
             Ok(())
         };
         update("queued")?;

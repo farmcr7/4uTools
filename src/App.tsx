@@ -163,8 +163,10 @@ export default function App() {
       !(await ask(
         (host
           ? ""
-          : (device?.model || "Android") + " · " + device?.serial + "\n") +
-          warning,
+          : (device?.model || l("format.deviceName")) +
+            " · " +
+            device?.serial +
+            "\n") + warning,
       ))
     )
       return;
@@ -265,16 +267,18 @@ export default function App() {
           </div>
           <FactsGrid
             data={{
-              "device.id": show
-                ? device.serial
-                : "••••" + device.serial.slice(-4),
-              transport: l(
-                device.serial.includes(":") || device.serial.includes("._adb-")
-                  ? "wireless"
-                  : "wired",
-              ),
+              "device.id": show ? device.serial : "••••••",
+              transport: device.usb
+                ? "USB"
+                : l(
+                    device.serial.includes(":") ||
+                      device.serial.includes("._adb-")
+                      ? "wireless"
+                      : "wired",
+                  ),
               "device.transportId": device.transportId ?? null,
               session: device.sessionGeneration,
+              compat: l("unknown"),
               product: device.product ?? null,
               seen: seen?.toLocaleString(locale) ?? null,
             }}
@@ -344,8 +348,8 @@ export default function App() {
               <option value="">{l("device.noneSelected")}</option>
               {snapshot?.devices.map((d) => (
                 <option key={d.deviceId} value={d.deviceId}>
-                  {d.model || d.product || l("format.deviceName")} · •
-                  {d.serial.slice(-4)} · {d.transportId || "—"} ·{" "}
+                  {d.model || d.product || l("format.deviceName")} · #
+                  {d.sessionGeneration} · {d.transportId || "—"} ·{" "}
                   {l(
                     d.freshness === "current"
                       ? "device." + d.state
