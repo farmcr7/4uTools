@@ -86,11 +86,28 @@ function Test-EvaluationLaunch {
         Start-Sleep -Seconds 1
     }
     if ($process.MainWindowHandle -eq 0 -or -not $process.Responding) { throw 'Window not responding' }
+    for ($i = 0; $i -lt 20; $i++) {
+        $webview = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' AND ParentProcessId=$($process.Id)" -Property ProcessId
+        if ($webview) { break }
+        Start-Sleep -Seconds 1
+    }
+    if (!$webview) { throw 'No WebView2 runtime attached to the installed client' }
     if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(30000) -or $process.ExitCode -ne 0) {
         throw 'Application shutdown failed'
     }
     if (-not (Test-Path -LiteralPath $db)) { throw 'Missing local database' }
 }
+# Exercise the candidate itself on a clean profile before the version fixture.
+Invoke-EvaluationInstaller $candidate
+Assert-InstalledVersion $version
+Test-EvaluationLaunch
+$digest = (Get-FileHash -LiteralPath $db).Hash
+Invoke-EvaluationInstaller $uninstall
+for ($i = 0; $i -lt 30 -and (Test-Path -LiteralPath $client); $i++) { Start-Sleep -Seconds 1 }
+if ((Test-Path -LiteralPath $client) -or (Get-FileHash -LiteralPath $db).Hash -ne $digest) {
+    throw 'Clean install removal or data retention failed'
+}
+Write-Output "$Format clean installation, WebView2 startup and removal verified."
 Invoke-EvaluationInstaller $old
 Assert-InstalledVersion '0.8.9'
 Test-EvaluationLaunch

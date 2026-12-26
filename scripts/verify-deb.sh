@@ -26,9 +26,25 @@ notices="$(find "$work/root" -type f -name THIRD-PARTY-NOTICES.txt -print -quit)
 cmp src-tauri/target/release/review/RUNTIME-NOTICES.txt "$notices"
 app="$work/root/usr/bin/fourutools"
 test -x "$app"
+deps="$(dpkg-deb -f "$deb" Depends)"
+[[ "$deps" == *libwebkit2gtk-4.1* && "$deps" == *libgtk-3* ]]
+[[ -z "$(find "$work/root" -type l -print -quit)" ]]
+while IFS= read -r -d '' item; do
+  case "${item#"$work/root"}" in
+    /usr/bin/fourutools|/usr/share/applications/*.desktop|/usr/share/icons/*.png|/usr/lib/*/LICENSE.txt|/usr/lib/*/THIRD-PARTY-NOTICES.txt) ;;
+    *) echo "Unexpected package content"; exit 1 ;;
+  esac
+done < <(find "$work/root" -type f -print0)
+ldd "$app" > "$work/links"
+if grep -q 'not found' "$work/links"; then exit 1; fi
 # Restrict machine-wide installation to a disposable push runner on the suite branch.
 if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/codex/r1-device-suite ]]; then
   ! dpkg-query -W "$package" >/dev/null 2>&1 || exit 1
+  sudo apt-get -y --no-remove install "./$deb"
+  cmp "$app" /usr/bin/fourutools
+  sudo dpkg --remove "$package"
+  [[ ! -e /usr/bin/fourutools ]]
+  echo 'Clean Debian installation and removal verified.'
   # Same-payload fixture, not evidence of an earlier app's migration.
   dpkg-deb -R "$deb" "$work/prior"
   sed -i 's/^Version:.*/Version: 0.8.9/' "$work/prior/DEBIAN/control"

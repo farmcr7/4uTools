@@ -1,3 +1,4 @@
+import { writeReview } from "./review-manifest.mjs";
 // Path privacy for release builds. Never publish from this helper.
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
@@ -56,3 +57,6 @@ if (windows) {
   );
 }
 console.log("No literal builder home or workspace path found in executable.");
+const bundles = args.indexOf("--bundles");
+assert.ok(bundles >= 0, "Select the review formats explicitly");
+writeReview(dir, args[bundles + 1].split(","));

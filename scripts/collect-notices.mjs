@@ -258,6 +258,23 @@ for (const [component, sha] of [
     throw Error("Changed installer notice " + component);
   extraTexts.push("Installer | " + component + "\n\n" + doc.toString("utf8"));
 }
+const amalgamation = readFileSync(
+  join(roots.get("cargo/libsqlite3-sys@0.41.0"), "sqlite3", "sqlite3.c"),
+);
+if (
+  createHash("sha256").update(amalgamation).digest("hex") !==
+  "d16663a4682aed21b2e595c68d94758b94c1efba655636093cf18f12b4c1df5a"
+)
+  throw Error("Changed SQLite amalgamation");
+const header = amalgamation
+  .subarray(0, 4096)
+  .toString("utf8")
+  .match(/\/\*\r?\n\*\* 2001 September 15[\s\S]*?\*\//)?.[0];
+if (!header?.includes("author disclaims copyright"))
+  throw Error("Missing SQLite dedication");
+extraTexts.push(
+  "SQLite 3.55.0 | https://www.sqlite.org/copyright.html\n\n" + header,
+);
 const payload = [
   "4uTools development evaluation — third-party references",
   "This review set covers possible Windows and Linux runtime components. Entries may include alternatives or dependencies absent from a given build. Third-party terms remain separate. Distribution review is pending.",

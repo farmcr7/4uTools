@@ -1,3 +1,4 @@
+import { checkScope, checkRelease } from "./native-gate.mjs";
 // Compare locked bytes and reviewed terms. Generation only writes an ignored
 // proposal. It cannot change a tracking decision or grant permission.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -163,70 +164,8 @@ console.log(
   Object.keys(rows).length,
   "entries. See docs/notices.md for conditions.",
 );
+const native = json("docs/licenses/native.json");
+checkScope(native);
 if (process.argv.includes("--release")) {
-  const native = json("docs/licenses/native.json");
-  assert.deepEqual(Object.keys(native).sort(), [
-    "Android tools",
-    "Compiler runtimes",
-    "NSIS",
-    "NSIS plugin",
-    "SQLite",
-    "System libraries",
-    "WebView2LoaderStatic.lib",
-    "WiX",
-  ]);
-  const external = new Set(["Android tools", "System libraries"]);
-  for (const [name, entry] of Object.entries(native)) {
-    assert.equal(
-      entry.status === "external",
-      external.has(name),
-      "Review bundling scope for " + name,
-    );
-    assert.ok(
-      entry.component &&
-        entry.conditions &&
-        entry.source?.startsWith("https://"),
-    );
-  }
-  const pending = Object.entries(native).filter(
-    ([, v]) => !["external", "conditional", "approved"].includes(v.status),
-  );
-  if (
-    pending.length ||
-    Object.values(native).some((entry) => entry.status === "conditional")
-  ) {
-    console.error(
-      "Release blocked by unresolved native evidence",
-      Object.keys(native).filter(
-        (key) => !["external", "approved"].includes(native[key].status),
-      ),
-    );
-    process.exitCode = 1;
-  } else {
-    // All three private artifacts must be available together to the reviewer.
-    const expectedFiles = ["setup.exe", "installer.msi", "desktop.deb"];
-    const actual = Object.fromEntries(
-      expectedFiles.map((name) => [
-        name,
-        digest(readFileSync(dir + "final/" + name)),
-      ]),
-    );
-    for (const entry of Object.values(native)) {
-      for (const key of ["reviewer", "evidence"])
-        assert.ok(
-          typeof entry[key] === "string" && entry[key].trim().length > 0,
-          "Missing native review record",
-        );
-      assert.deepEqual(
-        entry.artifacts,
-        actual,
-        "Review does not cover these exact packages",
-      );
-      assert.equal(
-        entry.notices,
-        digest(material),
-        "Review does not cover these notices",
-      );
-    }
-  }
+  checkRelease(native, material, (name) => readFileSync(dir + "final/" + name));
 }

@@ -71,6 +71,8 @@ execFileSync("git", [
   "scripts/check-locales.mjs",
   "scripts/inventory.mjs",
   "scripts/package-review.mjs",
+  "scripts/review-manifest.mjs",
+  "scripts/native-gate.mjs",
   "scripts/collect-notices.mjs",
   "scripts/clearance.mjs",
   "docs/dependencies.json",

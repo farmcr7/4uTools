@@ -202,3 +202,7 @@ Added an experimental shared WPD and mounted GVFS browser and recursive create-o
 
 Added guarded v1/v2 metadata snapshots, v3 downgrade checks, repeated staged and published content checks, AAPT2 minimum SDK and split dependency validation, inventory refresh checks, mixed-transport and comparison cancellation tests, Matroska structure checks, opt-in support facts and bilingual keyboard checks. Windows passed fmt, check, Clippy, 71 Rust tests, an additional empty WPD scan, frontend build and six offline layouts. SDK fixtures built locally. Physical transfers and operator consent remain unverified.
 
+## R1 development · Private package review controls
+
+Added per-format manifest generation, Windows bundler input hash checks, pinned SQLite source and dedication, native gate negative tests, direct candidate installation before version fixtures, Windows WebView2 process and Debian payload checks. Local native scope tests passed. Packaging and hosted lifecycle results must be tied to the exact run. Six native decisions still block distribution.
+
