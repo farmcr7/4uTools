@@ -1,7 +1,7 @@
 # 4uTools Handoff
 
 **Updated** 2026-12-26
-**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. Windows evaluation installers were rebuilt from 6670ee8. The disposable Android job passed a Rust roundtrip and an upstream audio/video recording probe. See the dated evidence and warnings in [validation](docs/validation.md).
+**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. Windows evaluation installers were rebuilt from 469008f. The disposable Android job passed a Rust roundtrip and an upstream audio/video recording probe. See the dated evidence and warnings in [validation](docs/validation.md).
 
 ## Current decisions
 
@@ -111,4 +111,8 @@ Duplicated, zero or malformed transport IDs now invalidate the observation and p
 ## R1 development · Offline diagnostics and readiness guidance
 
 The desktop offers a connection report without a live device. Native capture remains restricted to an authorized session. The app now directs users to missing AAPT2, scrcpy or ADB approvals, checks the reported Android API for video and audio, handles unreported battery states and displays recording paths. Windows checks passed with 39 default Rust tests, strict Clippy, TypeScript, 273 matching translation keys, MSI and NSIS. Ubuntu emulator runs on 6429b9c and 6670ee8 produced decodable temporary video and audio streams. Initial timestamp and server shutdown warnings are recorded in docs/validation.md. No live playback or control certification.
+
+## R1 development · Installer verification and Linux display initialization
+
+Recorded installer digests for code 469008f. The local evaluation checker confirmed both hashes and lengths, npm/Cargo/Tauri versions and tracked application input consistency. No publisher signature. Ubuntu built the Debian package on 6670ee8 but its first launch check failed with GTK portal display errors. Start the session bus inside Xvfb, pass display variables to activation services and wait for both the application window and SQLite setup. The rerun determines the result.
 

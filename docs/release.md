@@ -8,12 +8,14 @@ The device list now polls a local server. Failed observations preserve prior dat
 
 ## Local build outputs
 
-The Windows packages from code revision 414b60637f46e8cea8b3f337d53ea42a5c11fc11 were inspected locally. These SHA-256 values identify the unsigned files from this build only. Installer timestamps can vary on rebuild.
+The Windows packages from code revision 469008fbda6299c35b90c19dcdab65c38654a654 were inspected locally. These SHA-256 values identify the unsigned files from this build only. Installer timestamps can vary on rebuild.
 
 | Under src-tauri/target/release/bundle | Bytes | SHA-256 |
 |---|---:|---|
-| nsis/4uTools_0.1.0_x64-setup.exe | 2969696 | `7e66e35ead7096714dda829e3860a61f22b48d73e60e18e3e1c6e712e49defe1` |
-| msi/4uTools_0.1.0_x64_en-US.msi | 5173248 | `484c1e89010be899134f5811e9b52d500f28c5d97254a428b593c4e0662163e7` |
+| nsis/4uTools_0.1.0_x64-setup.exe | 2969323 | `e844d7a93dd487604e01b8fd363baf1d2e356db0db981f07c62b238c78fa1f07` |
+| msi/4uTools_0.1.0_x64_en-US.msi | 5165056 | `90703b1408496ce8adc64cb725993e81d60094d414e29e9ff5e785d1e4a053db` |
+
+Run `node scripts/check-evaluation.mjs` at the repository root with these local installers present to verify the recorded byte counts, SHA-256 digests, tracked application inputs and version agreement across npm, Cargo and Tauri. A different local build may have different bytes. This check provides no publisher authentication.
 
 The Windows executable is src-tauri/target/release/fourutools.exe. Linux CI produces a .deb in the runner workspace, with no public artifact retention.
 

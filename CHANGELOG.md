@@ -132,3 +132,7 @@ Duplicated, zero or malformed transport IDs now invalidate the observation and p
 
 The desktop offers a connection report without a live device. Native capture remains restricted to an authorized session. The app now directs users to missing AAPT2, scrcpy or ADB approvals, checks the reported Android API for video and audio, handles unreported battery states and displays recording paths. Windows checks passed with 39 default Rust tests, strict Clippy, TypeScript, 273 matching translation keys, MSI and NSIS. Ubuntu emulator runs on 6429b9c and 6670ee8 produced decodable temporary video and audio streams. Initial timestamp and server shutdown warnings are recorded in docs/validation.md. No live playback or control certification.
 
+## R1 development · Installer verification and Linux display initialization
+
+Recorded installer digests for code 469008f. The local evaluation checker confirmed both hashes and lengths, npm/Cargo/Tauri versions and tracked application input consistency. No publisher signature. Ubuntu built the Debian package on 6670ee8 but its first launch check failed with GTK portal display errors. Start the session bus inside Xvfb, pass display variables to activation services and wait for both the application window and SQLite setup. The rerun determines the result.
+

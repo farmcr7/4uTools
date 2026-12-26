@@ -1,0 +1,78 @@
+// Check the local Windows evidence against the documented build. This command
+// never signs, installs or publishes anything. Run at the repository root.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+
+const read = (file) => readFileSync(file, "utf8");
+const manifest = (file) => JSON.parse(read(file));
+const npm = manifest("package.json");
+const npmLock = manifest("package-lock.json");
+const tauri = manifest("src-tauri/tauri.conf.json");
+const cargo = JSON.parse(
+  execFileSync(
+    "cargo",
+    [
+      "metadata",
+      "--locked",
+      "--format-version",
+      "1",
+      "--no-deps",
+      "--manifest-path",
+      "src-tauri/Cargo.toml",
+    ],
+    { encoding: "utf8" },
+  ),
+).packages.find((p) => p.name === "fourutools");
+
+const version = npm.version;
+assert.match(version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
+for (const v of [
+  npmLock.version,
+  npmLock.packages[""].version,
+  tauri.version,
+  cargo?.version,
+]) {
+  assert.equal(v, version, "Inconsistent release version");
+}
+const release = read("docs/release.md");
+assert.ok(release.startsWith("# " + version + " "));
+const revision = release.match(/code revision ([0-9a-f]{40}) /)?.[1];
+assert.ok(revision, "Missing build revision");
+// Reject stale release notes when tracked application inputs have changed.
+execFileSync("git", [
+  "diff",
+  "--quiet",
+  revision,
+  "--",
+  "src",
+  "src-tauri",
+  "package.json",
+  "package-lock.json",
+  "index.html",
+  "tsconfig.json",
+  "vite.config.ts",
+  "scripts/check-locales.mjs",
+]);
+const files = [
+  "nsis/4uTools_" + version + "_x64-setup.exe",
+  "msi/4uTools_" + version + "_x64_en-US.msi",
+];
+for (const file of files) {
+  const data = readFileSync(join("src-tauri/target/release/bundle", file));
+  const digest = createHash("sha256").update(data).digest("hex");
+  const expected = ["", file, data.length, "`" + digest + "`", ""]
+    .join(" | ")
+    .trim();
+  assert.ok(
+    release.split(/\r?\n/).includes(expected),
+    "Verify local file and recorded digest for " + file,
+  );
+  console.log(file, data.length, digest);
+}
+console.log("Recorded evaluation files match", revision);
+console.log(
+  "Separate signature, license, hardware and approval checks are required.",
+);
