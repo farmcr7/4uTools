@@ -7,6 +7,12 @@ pub struct Store(Mutex<Connection>);
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         let mut c = Connection::open(path).map_err(|_| DB)?;
+        let health: String = c
+            .query_row("PRAGMA quick_check(1)", [], |r| r.get(0))
+            .map_err(|_| DB)?;
+        if health != "ok" {
+            return Err(DB);
+        }
         let t = c.transaction().map_err(|_| DB)?;
         let version = t
             .query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
@@ -134,6 +140,14 @@ mod tests {
         assert_eq!(s.evidence().unwrap().as_array().unwrap().len(), 4);
         assert_eq!(h[0]["status"], "completed");
         assert_eq!(h[1]["status"], "interrupted");
+    }
+    #[test]
+    fn refuses_corrupt_metadata_without_recreating_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("corrupt.db");
+        std::fs::write(&p, b"corrupt fixture").unwrap();
+        assert!(Store::open(&p).is_err());
+        assert_eq!(std::fs::read(p).unwrap(), b"corrupt fixture");
     }
     #[test]
     fn refuses_newer_schema() {

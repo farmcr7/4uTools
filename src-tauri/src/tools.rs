@@ -106,6 +106,33 @@ pub fn digest(path: &Path, c: &CancellationToken) -> Result<String> {
     }
     Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
+// Stable diagnostic codes only. Do not copy raw adb output to errors or history.
+fn execution_error(stdout: &[u8], stderr: &[u8]) -> &'static str {
+    for buf in [stdout, stderr] {
+        let text = String::from_utf8_lossy(&buf[..buf.len().min(32768)]);
+        for (marker, key) in [
+            ("INSTALL_FAILED_OLDER_SDK", "apkSdk"),
+            ("INSTALL_FAILED_NO_MATCHING_ABIS", "apkAbi"),
+            ("INSTALL_FAILED_CPU_ABI_INCOMPATIBLE", "apkAbi"),
+            ("INSTALL_FAILED_UPDATE_INCOMPATIBLE", "apkSignature"),
+            ("INSTALL_FAILED_VERSION_DOWNGRADE", "apkDowngrade"),
+            ("INSTALL_FAILED_MISSING_SPLIT", "apkSplit"),
+            ("INSTALL_FAILED_INVALID_APK", "apkSplit"),
+            ("INSTALL_FAILED_INSUFFICIENT_STORAGE", "storageFull"),
+            ("No space left on device", "storageFull"),
+            ("INSTALL_FAILED_USER_RESTRICTED", "restricted"),
+            ("SecurityException", "restricted"),
+            ("Permission denied", "restricted"),
+            ("device offline", "stale"),
+            ("device unauthorized", "target"),
+        ] {
+            if text.contains(marker) {
+                return key;
+            }
+        }
+    }
+    "execution"
+}
 pub fn run(
     path: &Path,
     args: Vec<OsString>,
@@ -146,7 +173,7 @@ pub fn run(
         return Err("timeout");
     }
     if !successful_exit(&o) {
-        return Err("execution");
+        return Err(execution_error(&o.stdout.bytes, &o.stderr.bytes));
     }
     if o.stdout.truncated {
         return Err("limit");
@@ -279,6 +306,19 @@ impl Tool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn package_errors_are_stable_and_private() {
+        for (msg, key) in [
+            ("INSTALL_FAILED_MISSING_SPLIT", "apkSplit"),
+            ("INSTALL_FAILED_UPDATE_INCOMPATIBLE", "apkSignature"),
+            ("INSTALL_FAILED_VERSION_DOWNGRADE", "apkDowngrade"),
+            ("INSTALL_FAILED_NO_MATCHING_ABIS", "apkAbi"),
+            ("private details", "execution"),
+        ] {
+            assert_eq!(execution_error(&[], msg.as_bytes()), key);
+            assert_eq!(execution_error(msg.as_bytes(), &[]), key);
+        }
+    }
     #[test]
     fn rejects_non_regular_file() {
         let d = tempfile::tempdir().unwrap();

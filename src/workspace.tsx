@@ -22,6 +22,7 @@ export type Settings = {
   }[];
   tools: Tool[];
   theme?: string;
+  channel?: string;
   locale?: Locale;
   welcome?: string;
   backup?: string;
@@ -199,6 +200,8 @@ function Evidence({ tool }: { tool: Tool }) {
 export function Preferences() {
   const { l, settings, call, reload } = useWorkspace();
   const [candidate, set] = useState<Tool>();
+  const [checked, mark] = useState<Tool>();
+  const [checking, verify] = useState("");
   async function select(name: string, custom: boolean) {
     set(await call<Tool>("candidate", { name, custom }));
   }
@@ -234,6 +237,21 @@ export function Preferences() {
         <p>
           {l("backupPath")} · <bdi>{settings.backup || l("chooseEach")}</bdi>
         </p>
+        <label>
+          {l("channel")}{" "}
+          <select
+            value={settings.channel || "stable"}
+            onChange={(e) => save("channel", e.target.value)}
+          >
+            <option value="stable">{l("stable")}</option>
+            <option value="preview">{l("previewChannel")}</option>
+          </select>
+        </label>
+        <p>{l("manualUpdate")}</p>
+        <code dir="ltr">
+          https://github.com/farmcr7/4uTools/releases
+          {settings.channel === "preview" ? "" : "/latest"}
+        </code>
       </section>
       <section>
         <h2>{l("tools")}</h2>
@@ -266,6 +284,25 @@ export function Preferences() {
               </div>
               {tool && (
                 <>
+                  {tool.source && (
+                    <div className="actions">
+                      <button
+                        disabled={!!checking}
+                        onClick={async () => {
+                          verify(name);
+                          mark(undefined);
+                          if (await call<boolean>("verify_tool", { name }))
+                            mark(tool);
+                          verify("");
+                        }}
+                      >
+                        {l(checking === name ? "running" : "verifyTool")}
+                      </button>
+                      {checked === tool && (
+                        <span role="status">{l("verifiedTool")}</span>
+                      )}
+                    </div>
+                  )}
                   {!tool.source && <p role="status">{l("renew")}</p>}
                   <details>
                     <summary dir="ltr">{tool.version}</summary>
@@ -309,16 +346,40 @@ export function Wireless() {
   const { l, device, run, settings, server, ready } = useWorkspace();
   const approved = hasApproval(settings, "adb");
   const canConnect = approved && server === "available";
+  const [wireBusy, setWireBusy] = useState(false);
+  const [stage, setStage] = useState("");
   const [endpoint, set] = useState(""),
     [code, setCode] = useState("");
   async function act(kind: string, ip = endpoint) {
     const data = kind === "pair" ? { endpoint: ip, code } : { endpoint: ip };
     setCode("");
-    await run(kind, data, l(kind) + " · " + ip);
+    setWireBusy(true);
+    const result = await run(kind, data, l(kind) + " · " + ip);
+    setStage(
+      result === undefined
+        ? "wireRetry"
+        : kind === "pair"
+          ? "pairedNext"
+          : kind === "connect"
+            ? "connectedNext"
+            : "disconnectedNext",
+    );
+    if (result !== undefined) set("");
+    setWireBusy(false);
   }
   return (
     <section>
       <p>{l("wireHelp")}</p>
+      <ol>
+        {["wireStep1", "wireStep2", "wireStep3"].map((step) => (
+          <li key={step}>{l(step)}</li>
+        ))}
+      </ol>
+      {(wireBusy || stage) && (
+        <p className="notice" role="status">
+          {l(wireBusy ? "running" : stage)}
+        </p>
+      )}
       {!approved && <ToolSetup name="adb" />}
       {device?.state === "authorized" &&
         device.freshness === "current" &&
@@ -345,14 +406,16 @@ export function Wireless() {
           />
         </label>
         <button
-          disabled={!canConnect || !endpoint || !/^\d{6}$/.test(code)}
+          disabled={
+            wireBusy || !canConnect || !endpoint || !/^\d{6}$/.test(code)
+          }
           onClick={() => act("pair")}
         >
           {l("pair")}
         </button>
         <button
           className="primary"
-          disabled={!canConnect || !endpoint}
+          disabled={wireBusy || !canConnect || !endpoint}
           onClick={() => act("connect")}
         >
           {l("connect")}
@@ -361,7 +424,10 @@ export function Wireless() {
       {device?.serial.includes(":") && ready && (
         <div className="tool">
           <bdi>{device.serial}</bdi>{" "}
-          <button onClick={() => act("disconnect", device.serial)}>
+          <button
+            disabled={wireBusy || !canConnect}
+            onClick={() => act("disconnect", device.serial)}
+          >
             {l("disconnect")}
           </button>
         </div>
@@ -376,6 +442,7 @@ export function Screen({ facts }: { facts: Facts }) {
   const canMirror = api >= 21;
   const canAudio = api >= 30;
   const [saved, save] = useState("");
+  const [mirroring, setMirroring] = useState(false);
   const [data, set] = useState<Record<string, string | boolean>>({
     size: "1080",
     fps: "30",
@@ -428,8 +495,9 @@ export function Screen({ facts }: { facts: Facts }) {
       ))}
       <button
         className="primary"
-        disabled={!approved || !canMirror}
+        disabled={mirroring || !approved || !canMirror}
         onClick={async () => {
+          setMirroring(true);
           save("");
           save(
             (await run<string>(
@@ -438,11 +506,44 @@ export function Screen({ facts }: { facts: Facts }) {
               l("screenNote"),
             )) || "",
           );
+          setMirroring(false);
         }}
       >
-        {l("mirror")}
+        {l(mirroring ? "running" : "mirror")}
       </button>
       <code>{saved}</code>
+    </section>
+  );
+}
+export function Recordings() {
+  const { run, l, locale } = useWorkspace();
+  const [item, setItem] = useState<{ size: number; sha256: string }>();
+  const [busy, setBusy] = useState(false);
+  return (
+    <section>
+      <h2>{l("recordings")}</h2>
+      <p>{l("inspectMediaHint")}</p>
+      <button
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setItem(undefined);
+          setItem(
+            await run<{ size: number; sha256: string }>("inspectRecording"),
+          );
+          setBusy(false);
+        }}
+      >
+        {l(busy ? "running" : "inspectRecording")}
+      </button>
+      {item && (
+        <div role="status">
+          <p>
+            {l("bytes")} · {formatNumber(locale, item.size)}
+          </p>
+          <code dir="ltr">SHA-256 · {item.sha256}</code>
+        </div>
+      )}
     </section>
   );
 }

@@ -1,6 +1,6 @@
 [package]
 name = "fourutools"
-version = "0.1.0"
+version = "0.9.0"
 description = "Android device management suite"
 authors = ["4uTools contributors"]
 license = "MIT"

@@ -132,17 +132,34 @@ fn revoke(name: String, q: State<'_, Queue>, db: State<'_, Store>) -> store::Res
     q.idle(|| db.forget(&name))
 }
 #[tauri::command]
+async fn verify_tool(name: String, app: AppHandle) -> store::Result<bool> {
+    if !tools::NAMES.contains(&name.as_str()) {
+        return Err("invalid");
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let t = Tool::load(&app.state::<Store>(), &name)?;
+        t.verified(&Default::default())?;
+        if name == "scrcpy" {
+            t.screen_server()?;
+        }
+        Ok(true)
+    })
+    .await
+    .map_err(|_| "internal")?
+}
+#[tauri::command]
 fn settings(db: State<'_, Store>) -> store::Result<Value> {
     Ok(
-        json!({"evidence":db.evidence()?,"tools":tools::NAMES.iter().filter_map(|k|Tool::load(&db,k).ok()).collect::<Vec<_>>(),"theme":db.get("theme")?,"locale":db.get("locale")?,"welcome":db.get("welcome")?,"backup":db.get("backup")?,"platform":std::env::consts::OS}),
+        json!({"channel":db.get("channel")?,"evidence":db.evidence()?,"tools":tools::NAMES.iter().filter_map(|k|Tool::load(&db,k).ok()).collect::<Vec<_>>(),"theme":db.get("theme")?,"locale":db.get("locale")?,"welcome":db.get("welcome")?,"backup":db.get("backup")?,"platform":std::env::consts::OS}),
     )
 }
 #[tauri::command]
 async fn preference(key: String, value: String, db: State<'_, Store>) -> store::Result<()> {
     match (key.as_str(), value.as_str()) {
-        ("theme", "light" | "dark" | "system") | ("locale", "en" | "ar") | ("welcome", "done") => {
-            db.set(&key, &value)
-        }
+        ("channel", "stable" | "preview")
+        | ("theme", "light" | "dark" | "system")
+        | ("locale", "en" | "ar")
+        | ("welcome", "done") => db.set(&key, &value),
         ("backup", _) => {
             let p = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().pick_folder())
                 .await
@@ -230,6 +247,7 @@ pub fn run() {
             candidate,
             approve,
             revoke,
+            verify_tool,
             settings,
             preference,
             history,

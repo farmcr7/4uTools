@@ -144,3 +144,7 @@ Checked the private a19e45c installer sizes, SHA-256 digests, notice digest and 
 
 [Desktop verification](https://github.com/farmcr7/4uTools/actions/runs/51987042945) passed Windows MSI and NSIS maintenance and the Ubuntu 24.04 Debian lifecycle on cd65d5e. All three matched the local notice SHA-256. [Android verification](https://github.com/farmcr7/4uTools/actions/runs/51987042909) passed. Keep the [acceptance checklist](docs/acceptance.md) open for the client and device matrix, security and accessibility review, license clearance, tool provenance, signing and independent PR review.
 
+## R1 development · RC1 engineering and evidence
+
+0.9.0 is a private review candidate. Added skip, keep-both and overwrite plans, guarded MKV publication and offline inspection, tool rechecks, APK failure guidance, database integrity checks, onboarding, manual update channels and bilingual browser coverage. The 486-version evidence register, native exceptions and installer fixtures are release engineering inputs. Redistribution remains blocked. Windows local checks passed with 58 Rust tests, two hosted tests skipped, 312 paired locale keys and two offline browser sizes. See docs/release.md for checksums and docs/acceptance.md for pending physical and approval gates.
+

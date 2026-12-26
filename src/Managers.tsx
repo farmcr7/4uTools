@@ -9,7 +9,13 @@ import {
   ToolSetup,
 } from "./workspace";
 import { formatNumber } from "./localization";
-type FileRow = { path: string; dir: boolean; size: number; conflict?: boolean };
+type FileRow = {
+  path: string;
+  dir: boolean;
+  size: number;
+  conflict?: boolean;
+  alternative?: string | null;
+};
 type Plan = {
   items: FileRow[];
   token: string;
@@ -25,7 +31,8 @@ export function Files({ backup }: { backup: boolean }) {
     [selected, select] = useState<string[]>([]),
     [plan, preview] = useState<Plan>(),
     [retryMode, retry] = useState<string>(),
-    [overwrite, replace] = useState(false),
+    [policy, choosePolicy] = useState(""),
+    [receipt, record] = useState<{ count: number; skipped: number }>(),
     [busy, wait] = useState(false);
   useEffect(() => {
     if (!plan) return;
@@ -55,16 +62,17 @@ export function Files({ backup }: { backup: boolean }) {
   async function prepare(mode: string) {
     wait(true);
     retry(undefined);
-    replace(false);
+    choosePolicy("");
+    record(undefined);
     preview(await run<Plan>("plan", { path, mode, selected }));
     wait(false);
   }
   async function apply() {
     if (!plan) return;
     wait(true);
-    const result = await run(
+    const result = await run<{ count: number; skipped: number }>(
       "apply",
-      { mode: plan.mode, token: plan.token, overwrite },
+      { mode: plan.mode, token: plan.token, policy },
       l(plan.mode) +
         "\n" +
         plan.root +
@@ -74,8 +82,10 @@ export function Files({ backup }: { backup: boolean }) {
         l("transferWarn"),
     );
     preview(undefined);
-    if (result) await browse(path);
-    else retry(plan.mode);
+    if (result) {
+      record(result);
+      await browse(path);
+    } else retry(plan.mode);
     wait(false);
   }
   const conflict = plan?.items.some((e) => e.conflict);
@@ -108,7 +118,9 @@ export function Files({ backup }: { backup: boolean }) {
                 {inspected.map((e) => (
                   <div key={e.path} className="row split">
                     <bdi>{e.path}</bdi>
-                    <span>{e.dir ? "▤" : formatNumber(locale, e.size)}</span>
+                    <span>
+                      {e.dir ? l("directory") : formatNumber(locale, e.size)}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -121,6 +133,13 @@ export function Files({ backup }: { backup: boolean }) {
       ) : (
         <section>
           <p>{l(backup ? "backupNote" : "storageNote")}</p>
+          {busy && <p role="status">{l("running")}</p>}
+          {receipt && (
+            <p className="notice" role="status">
+              {l("itemCount")} · {formatNumber(locale, receipt.count)} —{" "}
+              {l("skipped")} · {formatNumber(locale, receipt.skipped)}
+            </p>
+          )}
           {plan ? (
             <>
               <h2>
@@ -134,25 +153,39 @@ export function Files({ backup }: { backup: boolean }) {
                 {plan.items.map((e) => (
                   <div className="split row" key={e.path}>
                     <bdi>{e.path}</bdi>
+                    {e.conflict && policy === "keepBoth" && (
+                      <bdi>→ {e.alternative}</bdi>
+                    )}
                     <strong>
                       {e.conflict
                         ? l("exists")
                         : e.dir
-                          ? "▤"
+                          ? l("directory")
                           : formatNumber(locale, e.size)}
                     </strong>
                   </div>
                 ))}
               </div>
               {conflict && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={overwrite}
-                    onChange={(e) => replace(e.target.checked)}
-                  />
-                  {l("overwrite")}
-                </label>
+                <fieldset disabled={busy}>
+                  <legend>{l("resolve")}</legend>
+                  {["skipExisting", "keepBoth", "overwrite"].map((k) => (
+                    <label key={k} className="tool">
+                      <input
+                        type="radio"
+                        name="policy"
+                        value={k}
+                        checked={policy === k}
+                        disabled={
+                          k === "keepBoth" &&
+                          plan.items.some((i) => i.conflict && !i.alternative)
+                        }
+                        onChange={() => choosePolicy(k)}
+                      />
+                      {l(k)}
+                    </label>
+                  ))}
+                </fieldset>
               )}
               <div className="actions">
                 <button disabled={busy} onClick={() => preview(undefined)}>
@@ -160,7 +193,7 @@ export function Files({ backup }: { backup: boolean }) {
                 </button>
                 <button
                   className="primary"
-                  disabled={busy || (conflict && !overwrite)}
+                  disabled={busy || (conflict && !policy)}
                   onClick={apply}
                 >
                   {l("apply")}
@@ -215,6 +248,7 @@ export function Files({ backup }: { backup: boolean }) {
                           <input
                             type="checkbox"
                             aria-label={l("all")}
+                            disabled={busy || !files.length}
                             checked={
                               !!files.length && selected.length === files.length
                             }
@@ -239,6 +273,7 @@ export function Files({ backup }: { backup: boolean }) {
                             <td>
                               <input
                                 type="checkbox"
+                                disabled={busy}
                                 aria-label={name}
                                 checked={selected.includes(f.path)}
                                 onChange={(e) =>
@@ -339,6 +374,7 @@ export function Apps() {
   return (
     <section>
       <p>{l("appsNote")}</p>
+      {busy && <p role="status">{l("running")}</p>}
       {!canInstall && <ToolSetup name="aapt2" />}
       <div className="actions">
         <button disabled={busy} onClick={load}>

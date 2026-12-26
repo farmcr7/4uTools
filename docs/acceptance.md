@@ -32,3 +32,11 @@ The latest Windows check found zero authorized ADB sessions and zero active WPD 
 - [ ] Complete publisher and provenance review, local tool renewal and tamper response, update channel controls, local troubleshooting and recovery guidance. Current updates are manual. Test crash recovery against corrupted databases, unclean exits and interrupted writes. Finish independent security and privacy review.
 - [ ] Review final linked code, generated code, native payloads, runtime installers and distribution channel terms. Record included/excluded evidence and license choices, notices and corresponding source where applicable. Resolve all decisions and rerun the release gate. The first-party MIT grant does not clear third-party materials.
 - [ ] Have the release maintainer verify a reproducible candidate, approved version and signing process on clean systems. Production signing credentials, distribution approval and a clean-room rebuild were unavailable. Recheck hashes, signatures and installation after signing. No binary publication or merge is authorized here.
+
+## RC execution queue from c4836e2
+
+- [ ] P0. Keep destination checks active for every conflict action. Support skip and keep-both without accepting renderer paths. Recheck restore input, handle interruption honestly and test drift, duplicate names and cancellation.
+- [ ] P0. Review actual license evidence across both lock graphs, account for external tools and native payloads, and fail closed on missing decisions or changed evidence.
+- [ ] P1. Improve APK compatibility errors, recording publication and inspection, update preferences, onboarding, wireless recovery and session-specific progress. Verify bilingual rendering, RTL and accessible controls.
+- [ ] P1. Build a versioned private candidate, inspect payloads and hashes, retest installer maintenance and Android integration. Record unavailable hardware and signing prerequisites with steps and expected outcomes.
+- [ ] P1. Keep PR #1 limited to infrastructure. Review the operation and UI changes in its stacked PR separately. Update both review records without merging.

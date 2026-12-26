@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { version } from "../package.json";
 import licenseText from "../LICENSE?raw";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -19,6 +20,7 @@ import {
   hasApproval,
   FactsGrid,
   Screen,
+  Recordings,
   Wireless,
   Diagnostics,
   type Device,
@@ -171,7 +173,12 @@ export default function App() {
     const events = [
       listen("job", loadHistory),
       listen<Progress>("progress", (e) => tick(e.payload)),
-    ];
+    ].map((sub) =>
+      sub.catch(() => {
+        fail("error.generic");
+        return () => {};
+      }),
+    );
     return () => {
       clearInterval(timer);
       events.forEach((un) => void un.then((fn) => fn()));
@@ -208,6 +215,7 @@ export default function App() {
     const host = [
       "connect",
       "pair",
+      "inspectRecording",
       "inspectBackup",
       "portableImport",
     ].includes(kind);
@@ -255,6 +263,12 @@ export default function App() {
       <span>{l(e.status)}</span>
       {["queued", "running", "verifying"].includes(e.status) && (
         <>
+          {progress?.id === e.id && progress.total > 0 && (
+            <span dir="ltr">
+              {formatNumber(locale, progress.done)} /{" "}
+              {formatNumber(locale, progress.total)}
+            </span>
+          )}
           <progress
             aria-label={l(e.kind)}
             value={
@@ -340,6 +354,11 @@ export default function App() {
         <section className="intro">
           <h2>{l("intro")}</h2>
           <p>{l("description")}</p>
+          <ol>
+            {["welcomeUsb", "welcomeAdb", "welcomeTrust"].map((k) => (
+              <li key={k}>{l(k)}</li>
+            ))}
+          </ol>
           <p>{l("privacy")}</p>
           <button
             className="primary"
@@ -432,7 +451,12 @@ export default function App() {
             <button
               key={k}
               aria-current={page === k ? "page" : undefined}
-              onClick={() => setPage(k)}
+              onClick={() => {
+                setPage(k);
+                requestAnimationFrame(() =>
+                  document.getElementById("workspace-title")?.focus(),
+                );
+              }}
             >
               <Icon name={k} />
               {l("nav." + k)}
@@ -457,7 +481,8 @@ export default function App() {
               {snapshot?.devices.map((d) => (
                 <option key={d.deviceId} value={d.deviceId}>
                   {d.model || d.product || l("format.deviceName")} · #
-                  {d.sessionGeneration} · {d.transportId || "—"} ·{" "}
+                  {formatNumber(locale, d.sessionGeneration)} ·{" "}
+                  {d.transportId || "—"} ·{" "}
                   {l(
                     d.freshness === "current"
                       ? "short." + d.state
@@ -477,7 +502,9 @@ export default function App() {
           </div>
         </header>
         <article>
-          <h1>{l("nav." + page)}</h1>
+          <h1 id="workspace-title" tabIndex={-1}>
+            {l("nav." + page)}
+          </h1>
           {snapshot?.error && (
             <div className="notice">{l(snapshot.error.messageKey)}</div>
           )}
@@ -501,7 +528,7 @@ export default function App() {
           {active.length > 0 && (page !== "history" || backupsOnly) && (
             <section aria-live="polite">{active.map(activity)}</section>
           )}
-          <div key={page + key}>
+          <div key={page + key} className="workspace">
             {page === "overview" ? (
               overview
             ) : page === "settings" ? (
@@ -523,7 +550,7 @@ export default function App() {
               </section>
             ) : page === "about" ? (
               <section>
-                <h2 dir="ltr">4uTools · 0.1.0</h2>
+                <h2 dir="ltr">4uTools · {version} · R1 RC1</h2>
                 <details>
                   <summary>{l("projectLicense")}</summary>
                   <pre lang="en" dir="ltr">
@@ -563,12 +590,15 @@ export default function App() {
               <Files backup={page === "backup"} />
             ) : page === "diagnostics" ? (
               <Diagnostics facts={facts} />
+            ) : page === "screen" ? (
+              <>
+                {ready && approved ? <Screen facts={facts} /> : <NeedDevice />}
+                <Recordings />
+              </>
             ) : !ready || !approved ? (
               <NeedDevice />
-            ) : page === "apps" ? (
-              <Apps />
             ) : (
-              <Screen facts={facts} />
+              <Apps />
             )}
           </div>
         </article>

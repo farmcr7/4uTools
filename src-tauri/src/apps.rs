@@ -97,6 +97,17 @@ fn stage_apks(
     }
     Ok(staged)
 }
+fn check_minimum(output: &str, api: u32) -> Result<()> {
+    if let Some(min) = output.lines().find_map(|s| {
+        s.strip_prefix("sdkVersion:'")
+            .and_then(|v| v.strip_suffix('\''))
+    }) {
+        if min.parse::<u32>().map_err(|_| "unsupported")? > api {
+            return Err("apkSdk");
+        }
+    }
+    Ok(())
+}
 fn install(j: &Job) -> Result<Value> {
     let req = &j.request;
     req.confirm()?;
@@ -116,6 +127,10 @@ fn install(j: &Job) -> Result<Value> {
     }
     let staging = builder.prefix("fourutools-").tempdir().map_err(|_| "io")?;
     let files = stage_apks(&files, staging.path(), &j.cancel)?;
+    let api = j
+        .text(&["shell", "getprop", "ro.build.version.sdk"])?
+        .parse::<u32>()
+        .map_err(|_| "unsupported")?;
     let mut expected = None;
     let mut hashes = vec![];
     for p in &files {
@@ -132,6 +147,7 @@ fn install(j: &Job) -> Result<Value> {
             None,
         )?;
         let data = String::from_utf8_lossy(&output);
+        check_minimum(&data, api)?;
         let (name, version) = apk_id(data.lines().next().ok_or("invalid")?)?;
         let pair = (name.to_string(), version.to_string());
         if expected.replace(pair.clone()).is_some_and(|v| v != pair) {
@@ -253,6 +269,15 @@ mod tests {
         let staged = stage_apks(std::slice::from_ref(&p), d.path(), &c).unwrap();
         std::fs::write(p, b"replaced").unwrap();
         assert_eq!(std::fs::read(&staged[0]).unwrap(), b"sample");
+    }
+    #[test]
+    fn minimum_sdk_rejects_newer_platform() {
+        assert_eq!(check_minimum("package\nsdkVersion:'35'", 34), Err("apkSdk"));
+        assert_eq!(check_minimum("sdkVersion:'34'", 34), Ok(()));
+        assert_eq!(
+            check_minimum("sdkVersion:'preview'", 34),
+            Err("unsupported")
+        );
     }
     #[test]
     fn inventory_and_apk_identity() {

@@ -275,7 +275,6 @@ pub fn workflow(j: &Job) -> Result<Value> {
     );
     let record = if r.flag("record") {
         let p = destination("mkv")?;
-        args.push(format!("--record={}", p.to_str().ok_or("invalid")?));
         Some(p)
     } else {
         None
@@ -299,6 +298,18 @@ fn launch(
     record: Option<PathBuf>,
     limit: u64,
 ) -> Result<Value> {
+    let staged = if let Some(path) = record.as_deref() {
+        let tmp = tempfile::Builder::new()
+            .prefix(".4utools-")
+            .suffix(".mkv")
+            .tempfile_in(path.parent().ok_or("invalid")?)
+            .map_err(|_| "io")?
+            .into_temp_path();
+        args.push(format!("--record={}", tmp.to_str().ok_or("invalid")?));
+        Some(tmp)
+    } else {
+        None
+    };
     if !supports(help, "--serial") || args.iter().any(|a| !supports(help, a)) {
         return Err("unsupported");
     }
@@ -333,8 +344,8 @@ fn launch(
         result
     });
     result?;
-    if let Some(p) = record {
-        verify_recording(&p)?;
+    if let (Some(p), Some(tmp)) = (record, staged) {
+        publish_recording(tmp, &p, || j.refresh().map(drop))?;
         return Ok(json!(p));
     }
     Ok(Value::Null)
@@ -349,9 +360,42 @@ fn supports(help: &str, arg: &str) -> bool {
                 .any(|v| v == name)
         })
 }
+fn publish_recording(
+    tmp: tempfile::TempPath,
+    dest: &std::path::Path,
+    check: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    if tmp
+        .symlink_metadata()
+        .map_err(|_| "io")?
+        .file_type()
+        .is_symlink()
+    {
+        return Err("restricted");
+    }
+    verify_recording(&tmp)?;
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&tmp)
+        .and_then(|f| f.sync_all())
+        .map_err(|_| "io")?;
+    check()?;
+    tmp.persist_noclobber(dest).map_err(|_| "conflict")?;
+    Ok(())
+}
+pub fn inspect_recording(j: &Job) -> Result<Value> {
+    let path = rfd::FileDialog::new()
+        .add_filter("Matroska", &["mkv"])
+        .pick_file()
+        .ok_or("cancelled")?;
+    j.check()?;
+    verify_recording(&path)?;
+    let hash = crate::tools::digest(&path, &j.cancel)?;
+    Ok(json!({"size":path.metadata().map_err(|_|"io")?.len(),"sha256":hash}))
+}
 fn verify_recording(p: &std::path::Path) -> Result<()> {
     use std::io::Read;
-    let mut file = fs::File::open(p).map_err(|_| "verify")?;
+    let mut file = crate::tools::open_regular(p).map_err(|_| "verify")?;
     let mut header = Vec::new();
     Read::by_ref(&mut file)
         .take(1024 * 1024)
@@ -466,7 +510,7 @@ mod tests {
         assert!(supports(&help, "--no-clipboard-autosync"));
         let path = tool.path.with_file_name("test.mkv");
         assert!(!path.exists());
-        let mut args: Vec<String> = [
+        let args: Vec<String> = [
             "--max-size=720",
             "--video-bit-rate=2M",
             "--max-fps=24",
@@ -479,7 +523,6 @@ mod tests {
         .into_iter()
         .map(String::from)
         .collect();
-        args.push(format!("--record={}", path.display()));
         launch(&j, &tool, &adb, &help, args, Some(path), 60).unwrap();
     }
     #[test]
@@ -539,6 +582,19 @@ mod tests {
             "--record=x"
         ));
         assert!(super::supports(" -r, --record=file", "--record=x"));
+    }
+    #[test]
+    fn incomplete_recording_is_never_published() {
+        let d = tempfile::tempdir().unwrap();
+        let dst = d.path().join("final.mkv");
+        let tmp = tempfile::NamedTempFile::new_in(d.path())
+            .unwrap()
+            .into_temp_path();
+        assert_eq!(
+            super::publish_recording(tmp, &dst, || Ok(())),
+            Err("verify")
+        );
+        assert_eq!(d.path().read_dir().unwrap().count(), 0);
     }
     #[test]
     fn refuses_large_non_video_file() {

@@ -178,6 +178,9 @@ impl Job<'_> {
             self.request.confirm()?;
             return crate::portable::import(self);
         }
+        if k == "inspectRecording" {
+            return crate::media::inspect_recording(self);
+        }
         if k == "inspectBackup" {
             return crate::files::inspect(self);
         }
@@ -205,6 +208,7 @@ impl Job<'_> {
             kind,
             "plan"
                 | "portableImport"
+                | "inspectRecording"
                 | "inspectBackup"
                 | "browse"
                 | "apply"
@@ -250,7 +254,12 @@ impl Job<'_> {
             let value = self.perform()?;
             if !matches!(
                 kind,
-                "portableImport" | "inspectBackup" | "pair" | "connect" | "disconnect"
+                "portableImport"
+                    | "inspectRecording"
+                    | "inspectBackup"
+                    | "pair"
+                    | "connect"
+                    | "disconnect"
             ) {
                 update("verifying", None, None)?;
                 self.refresh()?;
