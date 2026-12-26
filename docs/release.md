@@ -12,18 +12,18 @@ RC1 adds batch conflict choices, command sizing, authenticated-session checks at
 
 Use only the target-specific directory below. Intermediate 0.9.0 installers in the default Windows release directory are superseded. The MSI there includes a stale DLL. The current File table check rejects it.
 
-The Windows packages from code revision 61bc3c199c88e3221fda98572fb33e2b7c2cd8fd were inspected locally. These SHA-256 values identify the unsigned files from this build only. Installer timestamps can vary on rebuild.
+The Windows packages from code revision b3d76a4481e53004017a5b2e023dc3745416afaf were inspected locally. These SHA-256 values identify the unsigned files from this build only. Installer timestamps can vary on rebuild.
 
 | Under src-tauri/target/x86_64-pc-windows-msvc/release/bundle | Bytes | SHA-256 |
 |---|---:|---|
-| nsis/4uTools_0.9.0_x64-setup.exe | 4195747 | `8ac8eac9ecedf89142bada1b8ba88ee300122d9c97b471e9fceb72c50a3e97ef` |
-| msi/4uTools_0.9.0_x64_en-US.msi | 4345856 | `ed2a7b924dd99451457ad6d567c4c611d80e3733f443406379d4d7f481e5a0e0` |
+| nsis/4uTools_0.9.0_x64-setup.exe | 4190936 | `741ca514fc52d66ba09ac0e30dc93b5b51c46e2b8f82b554f0975abb951c7c9c` |
+| msi/4uTools_0.9.0_x64_en-US.msi | 4345856 | `f9d45a8808388aaed08fa38d24f039be86a577a0905fc0eae60ac354614c8e62` |
 
 Use `npm run package:review -- --target x86_64-pc-windows-msvc --bundles nsis,msi --ci -- --locked` for the evaluation configuration. It includes a provisional THIRD-PARTY-NOTICES.txt covering 206 possible runtime versions. The local notice SHA-256 is `dc6175cd17677bd625ae500469cd79e18337912827c4dcb5e3e22ffe928f2f8e`. The MSI table lists only the application and both text resources. No redistribution clearance is implied.
 
 Use PowerShell 7 (pwsh) with local script execution permitted. Run `node scripts/check-evaluation.mjs` at the repository root with these local installers present to verify the recorded byte counts, SHA-256 digests, tracked application inputs and version agreement across npm, Cargo and Tauri. A different local build may have different bytes. This check provides no publisher authentication.
 
-Local inputs included Windows 11 Pro x64, rustc 1.100.1, Node 26.13.1, npm 11.20.0, Tauri CLI 2.13.1, WiX 3.14.1 and NSIS 3.13. Start with a clean checkout, npm ci and the committed locks. Run the package command above. Verify local hashes using Get-FileHash. The changelog and PR record identify later documentation and CI changes. These builds do not claim bit-for-bit reproducibility.
+Local inputs included Windows 11 Pro x64, rustc 1.100.1, Node 26.13.1, npm 11.20.0, Tauri CLI 2.13.1, WiX 3.14.1 and NSIS 3.13. Start with a clean checkout, npm ci and the committed locks. Run the package command above. Verify local hashes using Get-FileHash. The changelog and PR record identify later documentation and CI changes. Review builds remap compiler paths and reject literal builder home and workspace paths. Start without custom compiler flags or target directories. These builds do not claim bit-for-bit reproducibility.
 
 ## Installation in an isolated lab
 
