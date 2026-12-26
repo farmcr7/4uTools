@@ -13,6 +13,8 @@ jobs:
   package-contract:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/.qa-avd
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -32,7 +34,10 @@ jobs:
           fi
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$tools/sdkmanager" "$IMAGE" 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools' 'emulator' </dev/null
-          echo no | "$tools/avdmanager" create avd --name fourutoolsQA --package "$IMAGE" --device pixel_5
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd --name fourutoolsQA --package "$IMAGE" --device pixel_5 --path "$ANDROID_AVD_HOME/fourutoolsQA.avd"
+          test -s "$ANDROID_AVD_HOME/fourutoolsQA.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx fourutoolsQA
         env:
           IMAGE: system-images;android-34;google_apis;x86_64
       - name: Verify install, update, user state, split APKs and removal

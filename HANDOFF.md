@@ -84,3 +84,7 @@ The first disposable Android runner lacked sdkmanager on PATH. Resolve SDK utili
 
 Hosted SDK provisioning passed. The first headless process exited before boot. Added Linux runtime libraries, bounded CPU and memory settings, SwiftShader and boot failure reporting. The verification script still requires a live disposable emulator and fails on boot errors.
 
+## R1 development · Shared Android emulator directory
+
+The runner created an AVD that the emulator could not find. Pin ANDROID_AVD_HOME for both SDK processes and verify the INI file and emulator inventory before boot.
+
