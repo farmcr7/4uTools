@@ -1,7 +1,7 @@
 # 4uTools Handoff
 
 **Updated** 2026-12-26
-**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. The dependency-remediated build c5a051b passed Windows NSIS and Ubuntu Debian CI.
+**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. Windows evaluation installers were rebuilt from 6670ee8. The disposable Android job passed a Rust roundtrip and an upstream audio/video recording probe. See the dated evidence and warnings in [validation](docs/validation.md).
 
 ## Current decisions
 
@@ -33,7 +33,7 @@
 ## Immediate next actions
 
 1. Complete independent review of M1 and the stacked R1 branch. Preserve history and do not merge without approval.
-2. Run destructive tests on a disposable phone, plus physical multi-device, multi-OEM, wireless, MTP and Linux desktop validation. Exercise screen controls, audio and recording with non-sensitive content.
+2. Repeat the physical Pixel checks after reconnecting a test phone. Exercise desktop package prompts on a disposable phone, plus physical multi-device, multi-OEM, wireless, MTP and Linux desktop validation. Exercise screen controls, audio and recording with non-sensitive content.
 3. Close the [remaining roadmap gates](ROADMAP.md), including in-app MTP parity, cancellation/partial-write recovery, evidence mapping, dependency and provenance review, licensing, installation/upgrade and signing.
 
 ## Open risks
@@ -107,4 +107,8 @@ Regenerated the 391-entry inventory and checked the 547 local documents. Mapped 
 ## R1 development · Session routing and installer tests
 
 Duplicated, zero or malformed transport IDs now invalidate the observation and preserve stale data. Recheck user package type after confirmation. A changed log selection needs new inclusion consent. Support exports can omit facts. Transfers offer fresh planning after a failure or cancellation. Added hosted Windows NSIS lifecycle and Ubuntu extracted-package startup tests. Windows passed 39 tests, formatting, all-target check, strict Clippy, TypeScript, 269 catalog keys and both installer builds. Hosted lifecycle results are recorded separately.
+
+## R1 development · Offline diagnostics and readiness guidance
+
+The desktop offers a connection report without a live device. Native capture remains restricted to an authorized session. The app now directs users to missing AAPT2, scrcpy or ADB approvals, checks the reported Android API for video and audio, handles unreported battery states and displays recording paths. Windows checks passed with 39 default Rust tests, strict Clippy, TypeScript, 273 matching translation keys, MSI and NSIS. Ubuntu emulator runs on 6429b9c and 6670ee8 produced decodable temporary video and audio streams. Initial timestamp and server shutdown warnings are recorded in docs/validation.md. No live playback or control certification.
 

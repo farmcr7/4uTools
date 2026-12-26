@@ -83,7 +83,11 @@ export function FactsGrid({ data }: { data: Facts }) {
               ? l("device.notReported")
               : typeof v === "number"
                 ? ["charge", "health"].includes(k)
-                  ? l(k + v)
+                  ? l(
+                      v >= 2 && v <= (k === "health" ? 7 : 5)
+                        ? k + v
+                        : "unknown",
+                    )
                   : formatNumber(locale, v)
                 : v}
           </dd>
@@ -268,8 +272,24 @@ export function Preferences() {
     </>
   );
 }
+export function hasApproval(settings: Settings, name: string) {
+  return settings.tools.some((t) => t.name === name && !!t.source);
+}
+export function ToolSetup({ name }: { name: string }) {
+  const { l, setPage } = useWorkspace();
+  return (
+    <div className="notice split">
+      <span>
+        <bdi>{name}</bdi> · {l("missing")}
+      </span>
+      <button onClick={() => setPage("settings")}>{l("nav.settings")}</button>
+    </div>
+  );
+}
 export function Wireless() {
-  const { l, device, run } = useWorkspace();
+  const { l, device, run, settings, server, ready } = useWorkspace();
+  const approved = hasApproval(settings, "adb");
+  const canConnect = approved && server === "available";
   const [endpoint, set] = useState(""),
     [code, setCode] = useState("");
   async function act(kind: string, ip = endpoint) {
@@ -280,6 +300,10 @@ export function Wireless() {
   return (
     <section>
       <p>{l("wireHelp")}</p>
+      {!approved && <ToolSetup name="adb" />}
+      {device?.state === "authorized" &&
+        device.freshness === "current" &&
+        device.serial.includes("._adb-") && <p>{l("mdnsHelp")}</p>}
       <div className="actions">
         <label>
           {l("endpoint")}
@@ -302,20 +326,20 @@ export function Wireless() {
           />
         </label>
         <button
-          disabled={!endpoint || code.length !== 6}
+          disabled={!canConnect || !endpoint || !/^\d{6}$/.test(code)}
           onClick={() => act("pair")}
         >
           {l("pair")}
         </button>
         <button
           className="primary"
-          disabled={!endpoint}
+          disabled={!canConnect || !endpoint}
           onClick={() => act("connect")}
         >
           {l("connect")}
         </button>
       </div>
-      {device?.serial.includes(":") && device.state === "authorized" && (
+      {device?.serial.includes(":") && ready && (
         <div className="tool">
           <bdi>{device.serial}</bdi>{" "}
           <button onClick={() => act("disconnect", device.serial)}>
@@ -326,8 +350,13 @@ export function Wireless() {
     </section>
   );
 }
-export function Screen() {
-  const { l, run } = useWorkspace();
+export function Screen({ facts }: { facts: Facts }) {
+  const { l, run, settings } = useWorkspace();
+  const approved = hasApproval(settings, "scrcpy");
+  const api = Number(facts.api);
+  const canMirror = api >= 21;
+  const canAudio = api >= 30;
+  const [saved, save] = useState("");
   const [data, set] = useState<Record<string, string | boolean>>({
     size: "1080",
     fps: "30",
@@ -337,6 +366,13 @@ export function Screen() {
     <section>
       <h2>scrcpy</h2>
       <p>{l("screenNote")}</p>
+      {!approved && <ToolSetup name="scrcpy" />}
+      {!canMirror && (
+        <div className="notice split">
+          <span>{l(facts.api ? "unsupported" : "needsApi")}</span>
+          <button onClick={() => run("facts")}>{l("refresh")}</button>
+        </div>
+      )}
       <div className="actions">
         {Object.entries({
           size: ["720", "1080", "1440", "1920"],
@@ -360,7 +396,8 @@ export function Screen() {
         <label className="tool" key={k}>
           <input
             type="checkbox"
-            checked={!!data[k]}
+            disabled={k === "audio" && !canAudio}
+            checked={!!data[k] && (k !== "audio" || canAudio)}
             onChange={(e) => set({ ...data, [k]: e.target.checked })}
           />
           {l(k)}
@@ -368,15 +405,26 @@ export function Screen() {
       ))}
       <button
         className="primary"
-        onClick={() => run("mirror", data, l("screenNote"))}
+        disabled={!approved || !canMirror}
+        onClick={async () => {
+          save("");
+          save(
+            (await run<string>(
+              "mirror",
+              { ...data, audio: canAudio && !!data.audio },
+              l("screenNote"),
+            )) || "",
+          );
+        }}
       >
         {l("mirror")}
       </button>
+      <code>{saved}</code>
     </section>
   );
 }
 export function Diagnostics({ facts }: { facts: Facts }) {
-  const { l, device, server, run, call } = useWorkspace();
+  const { l, device, server, run, call, ready } = useWorkspace();
   const [logs, set] = useState(""),
     [id, show] = useState(false),
     [details, includeFacts] = useState(true),
@@ -386,7 +434,8 @@ export function Diagnostics({ facts }: { facts: Facts }) {
     {
       format: "4uTools/1",
       server,
-      authorization: device?.state,
+      authorization: device?.freshness === "current" ? device.state : undefined,
+      freshness: device?.freshness,
       facts: details ? facts : undefined,
       serial: id ? device?.serial : undefined,
       logs: include ? logs : undefined,
@@ -396,9 +445,11 @@ export function Diagnostics({ facts }: { facts: Facts }) {
   );
   return (
     <section>
+      {!ready && <p>{l("offlineReport")}</p>}
       <p>{l("privacyWarn")}</p>
       <div className="actions">
         <button
+          disabled={!ready}
           onClick={async () => {
             const capture = await run<string>("logs", {}, l("privacyWarn"));
             if (capture !== undefined) {
@@ -410,6 +461,7 @@ export function Diagnostics({ facts }: { facts: Facts }) {
           {l("logs")}
         </button>
         <button
+          disabled={!ready}
           onClick={async () =>
             result(
               (await run<string>("screenshot", {}, l("privacyWarn"))) || "",
@@ -452,6 +504,7 @@ export function Diagnostics({ facts }: { facts: Facts }) {
       <label>
         <input
           type="checkbox"
+          disabled={!device}
           checked={id}
           onChange={(e) => show(e.target.checked)}
         />

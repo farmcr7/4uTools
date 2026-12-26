@@ -267,5 +267,9 @@
   "verifying": "Verifying",
   "includeFacts": "Include device specifications and build details",
   "retryNote": "Check for any files already copied. A new preview checks the current selection and conflicts again. Choose the local folder or files again when prompted.",
-  "retryPreview": "Create a fresh preview"
+  "retryPreview": "Create a fresh preview",
+  "internal": "An internal operation failed. Check Activity before trying again.",
+  "mdnsHelp": "This wireless session uses an mDNS service name. Use Wireless debugging on the phone to disconnect or forget this computer.",
+  "needsApi": "Refresh device facts to check the Android API level before mirroring.",
+  "offlineReport": "You can export the available connection status. Logcat and screenshots require an authorized device and approved ADB."
 }

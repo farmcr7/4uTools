@@ -4,7 +4,8 @@ import {
   Mtp,
   NeedDevice,
   FactsGrid,
-  type Facts,
+  hasApproval,
+  ToolSetup,
 } from "./workspace";
 import { formatNumber } from "./localization";
 type FileRow = { path: string; dir: boolean; size: number; conflict?: boolean };
@@ -277,9 +278,15 @@ type AppRow = {
   version?: string;
   source?: string;
 };
-type Details = Facts & { disabled: number };
+type Details = {
+  disabled: boolean;
+  label: string | null;
+  versionName: string | null;
+  targetSdk: string | null;
+};
 export function Apps() {
-  const { l, run } = useWorkspace();
+  const { l, run, settings } = useWorkspace();
+  const canInstall = hasApproval(settings, "aapt2");
   const [items, set] = useState<AppRow[]>(),
     [search, query] = useState(""),
     [filter, change] = useState("all"),
@@ -323,13 +330,14 @@ export function Apps() {
   return (
     <section>
       <p>{l("appsNote")}</p>
+      {!canInstall && <ToolSetup name="aapt2" />}
       <div className="actions">
         <button disabled={busy} onClick={load}>
           {l("packages")}
         </button>
         <button
           className="primary"
-          disabled={busy}
+          disabled={busy || !canInstall}
           onClick={() => action("install")}
         >
           {l("install")}
@@ -372,7 +380,7 @@ export function Apps() {
               ].map((k) => (
                 <button
                   className={k === "uninstall" ? "danger" : ""}
-                  disabled={busy}
+                  disabled={busy || (k === "update" && !canInstall)}
                   key={k}
                   onClick={() => action(k)}
                 >

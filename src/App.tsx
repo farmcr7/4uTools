@@ -15,6 +15,7 @@ import {
   NeedDevice,
   Preferences,
   Mtp,
+  hasApproval,
   FactsGrid,
   Screen,
   Wireless,
@@ -164,7 +165,7 @@ export default function App() {
   const active = jobs.filter((e) =>
     ["queued", "running", "verifying"].includes(e.status),
   );
-  const approved = settings.tools.some((t) => t.name === "adb" && !!t.source);
+  const approved = hasApproval(settings, "adb");
   const run = async <T,>(kind: string, data: object = {}, warning?: string) => {
     const target = device
       ? {
@@ -468,14 +469,14 @@ export default function App() {
               </section>
             ) : page === "files" || page === "backup" ? (
               <Files backup={page === "backup"} />
+            ) : page === "diagnostics" ? (
+              <Diagnostics facts={facts} />
             ) : !ready || !approved ? (
               <NeedDevice />
             ) : page === "apps" ? (
               <Apps />
-            ) : page === "screen" ? (
-              <Screen />
             ) : (
-              <Diagnostics facts={facts} />
+              <Screen facts={facts} />
             )}
           </div>
         </article>

@@ -44,7 +44,7 @@ Add package inventory, APK install, conservative uninstall, logcat capture, scre
 
 ## Milestone 4 — Screen Studio and wireless ADB
 
-**Partial.** Upstream video observed. Verify end-to-end supervision, graceful recording, OEM control and audio restrictions, pairing and disconnect.
+**Partial.** Upstream video observed on Pixel and audio/video decoded from an emulator MKV with timing and shutdown warnings. Verify end-to-end supervision, graceful recording, OEM control and audio restrictions, pairing and disconnect.
 
 Integrate verified scrcpy distribution or user-installed detection after licensing decision. Add guided Android 11+ pairing and session management. Report version/API-dependent audio and input capabilities.
 

@@ -37,7 +37,7 @@ Load packages, search by package ID, filter user/system and toggle name order. S
 
 ## Screen Studio
 
-Select an authorized phone. Choose maximum dimensions, bitrate, frame rate and optional full screen, control, audio or MKV recording. Approve only what you intend to expose. Audio requires API 30 or higher and may still be unavailable. OEM policy and secure windows can block capture or control. Choose a private output folder when recording. Close the scrcpy window normally to finalize. Forced cancellation, timeout or disconnect can leave an unusable recording. The runner checks exit status and basic Matroska headers. Check playback yourself before relying on the recording. Mirroring occupies the operation queue.
+Select an authorized phone. Choose maximum dimensions, bitrate, frame rate and optional full screen, control, audio or MKV recording. Approve only what you intend to expose. Refresh device facts if the API level is missing. The verified recording path is shown after a normal exit and a basic header check. Audio requires API 30 or higher and may still be unavailable. OEM policy and secure windows can block capture or control. Choose a private output folder when recording. Close the scrcpy window normally to finalize. Forced cancellation, timeout or disconnect can leave an unusable recording. The runner checks exit status and basic Matroska headers. Check playback yourself before relying on the recording. Mirroring occupies the operation queue.
 
 ## Wireless debugging
 
@@ -45,7 +45,7 @@ Use a trusted private network. On Android 11 or later open Developer options, Wi
 
 ## Diagnostics and troubleshooting
 
-Review connection and device facts before collecting logs. Logcat reads up to 200 recent entries into memory. Edit out names, tokens and message content. Logs and serial are excluded from the JSON by default. Editing or reloading logs clears the inclusion checkbox. Uncheck device specifications to omit build and hardware details too. Inspect the final preview and explicitly export to a protected folder. Screenshot writes a separate PNG after confirmation and folder selection. Do not share either file without reviewing it. There is no automatic cloud upload or continuous log file.
+Diagnostics can export a connection report while the phone is unavailable. The authorization field is omitted for stale observations. Capturing logs and screenshots requires an authorized device and an approved ADB installation. Review connection and device facts before collecting logs. Logcat reads up to 200 recent entries into memory. Edit out names, tokens and message content. Logs and serial are excluded from the JSON by default. Editing or reloading logs clears the inclusion checkbox. Uncheck device specifications to omit build and hardware details too. Inspect the final preview and explicitly export to a protected folder. Screenshot writes a separate PNG after confirmation and folder selection. Do not share either file without reviewing it. There is no automatic cloud upload or continuous log file.
 
 - **No server or protocol mismatch**. Check your official adb installation and close competing SDK tools yourself. Coordinate with other users before restarting shared services.
 - **Unauthorized or offline**. Unlock the phone, check the RSA prompt and try another data cable. Check the manufacturer's Windows driver or Linux group and udev permissions. Never run the whole desktop as root.
