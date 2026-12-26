@@ -156,6 +156,10 @@ impl Job {
         self.refresh()?;
         let value = match k {
             "facts" => crate::android::facts(self),
+            "packages" | "details" | "enable" | "disable" | "uninstall" | "install" => {
+                crate::apps::workflow(self)
+            }
+            "logs" | "screenshot" | "mirror" => crate::media::workflow(self),
             "plan" | "browse" | "apply" => crate::files::workflow(self),
             _ => Err("invalid"),
         }?;
@@ -169,7 +173,22 @@ impl Job {
         let kind = self.request.kind.as_str();
         if !matches!(
             kind,
-            "plan" | "browse" | "apply" | "facts" | "pair" | "connect" | "disconnect"
+            "plan"
+                | "browse"
+                | "apply"
+                | "packages"
+                | "details"
+                | "enable"
+                | "disable"
+                | "uninstall"
+                | "install"
+                | "logs"
+                | "screenshot"
+                | "mirror"
+                | "facts"
+                | "pair"
+                | "connect"
+                | "disconnect"
         ) {
             return Err("invalid");
         }

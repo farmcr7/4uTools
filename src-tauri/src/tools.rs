@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-pub const NAMES: [&str; 3] = ["adb", "fastboot", "scrcpy"];
+pub const NAMES: [&str; 4] = ["adb", "fastboot", "scrcpy", "aapt2"];
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Tool {
     pub name: String,
@@ -85,9 +85,12 @@ pub fn run(
             .map(|p| vec![("ADB".into(), p.as_os_str().into())])
             .unwrap_or_default(),
     };
-    let o = ProcessRunner
-        .run_input(req, c, input)
-        .map_err(|e| safe_process_error(e.kind))?;
+    let o = if input.is_some() {
+        ProcessRunner.run_input(req, c, input)
+    } else {
+        ProcessRunner.run(req, c)
+    }
+    .map_err(|e| safe_process_error(e.kind))?;
     if o.termination == ProcessTermination::Cancelled {
         return Err("cancelled");
     }
@@ -143,7 +146,7 @@ impl Tool {
     }
     pub fn approve(mut self, db: &Store) -> Result<Self> {
         let c = CancellationToken::default();
-        let flag = if self.name == "adb" {
+        let flag = if self.name == "adb" || self.name == "aapt2" {
             "version"
         } else {
             "--version"
@@ -153,6 +156,7 @@ impl Tool {
         let line = output.lines().next().ok_or("version")?;
         let ok = match self.name.as_str() {
             "adb" => line == "Android Debug Bridge version 1.0.41",
+            "aapt2" => line.starts_with("Android Asset Packaging Tool (aapt) 2"),
             "fastboot" => line.starts_with("fastboot version "),
             "scrcpy" => line.starts_with("scrcpy 3.") || line.starts_with("scrcpy 4."),
             _ => false,

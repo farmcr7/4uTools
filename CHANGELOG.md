@@ -66,3 +66,7 @@ Added Windows NSIS and Linux Debian CI checks with a PNG conversion of the exist
 
 Added shared-storage enumeration, bounded recursive plans, local picker grants, digest conflict checks, staged writes, selective backup and restore. Backups preserve selected paths relative to /sdcard. Incomplete directories lack a verified report. Three local path and integrity regressions passed on Windows. Device-side toybox behavior remains unverified.
 
+## R1 development · Applications, media and diagnostics
+
+Added primary-user package queries and guarded changes, AAPT2 identity checks, supervised scrcpy, bounded logcat, explicit PNG and JSON exports, and OS file-manager launch for MTP. Package parser test passed on Windows. The desktop owns MTP copy outcomes. Android, audio, control, screen recording and wireless flows require real-device validation.
+

@@ -1,3 +1,6 @@
+mod apps;
+mod media;
+use media::{export_report, open_mtp};
 mod adb_server;
 mod android;
 mod device;
@@ -131,6 +134,8 @@ pub fn run() {
         .manage(Pending::default())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
+            open_mtp,
+            export_report,
             list_devices,
             inspect_device,
             candidate,
