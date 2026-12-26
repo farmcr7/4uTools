@@ -82,3 +82,7 @@ Verified Windows WPD enumeration, Android 14 API 34 facts, inventory, root and r
 
 Added native prompts for tool trust, package changes and conflict replacement. Guarded metadata recovery with an app-data lock and added revocation. Fixed premature ADB controls on the file page and shortened device choices. Windows release builds, 246 localized keys, 35 default tests, both opt-in hardware checks, all-target check and strict Clippy passed. Full product approval remains open.
 
+## R1 development · Dependency remediation
+
+RustSec flagged the original bundled SQLite and three unmaintained D-Bus dependencies. Pinned rusqlite 0.44.0 with libsqlite3-sys 0.41.0 and rfd 0.18.0. The repeated cargo-audit 0.23.0 scan of 403 locked dependencies reported no advisories. Regenerated the Windows/Linux and npm inventory with 391 entries. Linux desktop confirmation requires Zenity.
+

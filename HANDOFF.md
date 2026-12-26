@@ -1,14 +1,14 @@
 # 4uTools Handoff
 
 **Updated:** 2026-12-26
-**Phase** Milestone 1 remediation is under independent review in [PR #1](https://github.com/farmcr7/4uTools/pull/1) on `codex/milestone-1-core-infrastructure`. Linux and hardware checks remain open.
+**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review.
 
 ## Current decisions
 
 - Windows is the primary target; Linux remains in the shared design and CI plan; macOS is deferred.
 - Tauri 2 + React/TypeScript UI and Rust application core are the selected baseline.
 - Official Android Platform Tools are the initial ADB/Fastboot integration; scrcpy is the screen engine.
-- MTP is an OS-sensitive integration: investigate Windows WPD and Linux desktop MTP before choosing a shared library.
+- MTP is an OS-sensitive integration: use WPD counts on Windows, GVFS counts on Linux and desktop file-manager delegation.
 - R1 includes device overview, transfers, conservative app workflows, screen control, diagnostics, and guided wireless debugging.
 - R1 also includes selective backup/restore of user-selected accessible files, not private app data or full-device state.
 - English/Arabic resource localization, persisted language choice, RTL direction, locale-aware number/date formatting, and missing/extra translation key checks are implemented in the current branch.
@@ -17,18 +17,9 @@
 
 ## Implementation state
 
-- Added initial Tauri 2 / React / TypeScript / Rust project shell.
-- Rust discovery queries the already-running `127.0.0.1:5037` ADB smart socket directly; it does not start, stop, or replace a server. Manual refresh only; no background discovery.
-- Authorized, unauthorized, offline, bootloader and unknown states come from the ADB list. Recovery and sideload share the bootloader label. Only a valid complete observation can mark missing devices disconnected from ADB. A failed refresh preserves the last known facts, marks them unverified and blocks inspection. Rediscovery after failure or disconnect, or a changed transport ID, issues a new generation.
-- The optional `adb version` subprocess uses capped output, a separate two-second timer and cancellation. Windows assigns a suspended child to a private job before resuming it. Unix uses process groups. The runner polls both pipes without reader threads and allows 300 ms for cleanup after timeout or cancellation. Incomplete output prevents success.
-- The ADB socket uses one absolute two-second request deadline across connect, write, status, frame length, and payload reads. A slow-trickle peer regression test verifies the deadline is not reset per read.
-- The UI localizes the current Device Center in English and Arabic, persists language, switches RTL/LTR, and labels stale observation state as unverified. It has locale number/date formatters; the date formatter is not currently used by a visible date field.
-- Frontend direct dependency versions are exact and aligned to Tauri 2.13.x; both npm and Cargo lockfiles are present. Google Fonts CSP allowances have been removed.
-- Windows x64 with Rust 1.100.1 passed the focused regressions and `cargo test --locked` (24 passed), `cargo fmt --all -- --check`, `cargo check --locked --all-targets` and `npm run build` (76 matching keys and placeholders, TypeScript and Vite). Windows requires Rust 1.100+ for the main thread handle.
-- `npm run tauri -- build` produced Windows x64 MSI and NSIS bundles. Installation and upgrade were not exercised.
-- Six library dead-code warnings remain for unused error variants, `with_safe_detail`, `stderr`, `kind`, `cancel` and `safe_process_error`. The test build repeats three.
-- Linux build, package and process group behavior remain unverified. WSL enumeration requested elevation, so no Linux checks ran.
-- ADB executable provenance/hash/signature verification is not implemented. Safe errors avoid displaying captured stderr, but a general redaction system for diagnostics/export is not implemented.
+- [SPEC §5.1](SPEC.md#51-current-implementation-status) defines the implemented boundary. [Validation](docs/validation.md) records Windows, Pixel 5, upstream scrcpy and CI evidence. See [release notes](docs/release.md) for local packages.
+- The active shell uses Tauri, React, TypeScript, Rust and SQLite. Startup, manual and periodic ADB discovery preserve uncertainty. Jobs use explicit sessions and verified user-installed tools. The desktop has both language catalogs and persisted RTL/LTR switching.
+- Windows x64 checks, unsigned installers, Ubuntu Debian CI, Pixel synthetic shared-file roundtrips and WPD enumeration passed within the test record. Device coverage remains narrow.
 
 ## Research findings that shape the plan
 
@@ -41,20 +32,13 @@
 
 ## Immediate next actions
 
-1. Review the recovery generation, inherited pipe tests and absolute socket deadline in PR #1.
-2. Run the Linux prerequisite checker, build, process tests and packaging on Linux.
-3. Validate authorization, server failures, reconnects and simultaneous devices on physical devices across OEMs.
-4. Keep event-driven discovery and general diagnostics redaction as follow-up work.
+1. Complete independent review of M1 and the stacked R1 branch. Preserve history and do not merge without approval.
+2. Run destructive tests on a disposable phone, plus physical multi-device, multi-OEM, wireless, MTP and Linux desktop validation. Exercise screen controls, audio and recording with non-sensitive content.
+3. Close the [remaining roadmap gates](ROADMAP.md), including in-app MTP parity, cancellation/partial-write recovery, evidence mapping, dependency and provenance review, licensing, installation/upgrade and signing.
 
 ## Open risks
 
-- MTP access and simultaneous ADB behavior vary by OEM driver and desktop stack.
-- Manual discovery can miss reconnects with identical identifiers. An escaped Unix descendant may survive group termination.
-- Tool redistribution terms, especially scrcpy and platform tools, need release review.
-- Device coverage cannot be claimed until hardware test inventory exists.
-- Linux distro compatibility and real USB/ADB device state coverage remain unverified.
-- ADB tool lookup is not protected by a provenance, checksum, or signature verification system.
-- There is no general redaction pipeline; support-bundle/log export remains out of scope.
+Polling cannot detect every reconnect. Shared external tools can change state independently. Unix descendants may escape a process group. Native dialogs and local I/O can delay cancellation. Files and exports remain unencrypted. Keep installers private and unsigned builds out of production.
 
 ## R1 development · Runtime and device access
 
@@ -83,4 +67,8 @@ Verified Windows WPD enumeration, Android 14 API 34 facts, inventory, root and r
 ## R1 development · Release safeguards
 
 Added native prompts for tool trust, package changes and conflict replacement. Guarded metadata recovery with an app-data lock and added revocation. Fixed premature ADB controls on the file page and shortened device choices. Windows release builds, 246 localized keys, 35 default tests, both opt-in hardware checks, all-target check and strict Clippy passed. Full product approval remains open.
+
+## R1 development · Dependency remediation
+
+RustSec flagged the original bundled SQLite and three unmaintained D-Bus dependencies. Pinned rusqlite 0.44.0 with libsqlite3-sys 0.41.0 and rfd 0.18.0. The repeated cargo-audit 0.23.0 scan of 403 locked dependencies reported no advisories. Regenerated the Windows/Linux and npm inventory with 391 entries. Linux desktop confirmation requires Zenity.
 
