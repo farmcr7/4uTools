@@ -39,3 +39,7 @@ The Windows executable is src-tauri/target/x86_64-pc-windows-msvc/release/fourut
 2. Before a production version bump, test upgrade, database corruption handling, downgrade refusal, clean installation and removal on disposable Windows 10 and 11 machines and a Linux desktop. Confirm backups and user choices survive.
 3. Complete native MTP and multi-device QA, compatibility evidence and recovery, asynchronous cancellation boundaries, package-change testing, privacy review, accessibility review and wireless/screen verification. See [roadmap](../ROADMAP.md).
 4. First-party [MIT licensing](../LICENSE) is approved. Complete distribution notices, dependency review, publisher credentials and independent review of both PRs. Sign final executables and installers in a controlled environment, verify signatures and checksums, and rerun installation tests. Do not distribute these evaluation binaries.
+
+## Ephemeral Linux evidence
+
+[Ubuntu build on 8f9e01b](https://github.com/farmcr7/4uTools/actions/runs/52015481273/job/160827517408) produced `src-tauri/target/release/bundle/deb/4uTools_0.9.0_amd64.deb` in the hosted checkout. Size 4,899,350 bytes. SHA-256 `94cf88b61b5a39e7ef3f318bc469f231fce1a79f42c1756ddd3b971b45d0710b`. This is evidence for one transient build. No binary was uploaded. Rebuild and retain a new checksum in an approved private Linux environment for release review. Installed Windows executables differ from the unbundled executable by Tauri's package-type marker. See [validation](validation.md).

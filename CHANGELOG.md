@@ -186,3 +186,7 @@ Resolved native prompt examples after skip and keep-both, preflighted directory 
 
 Updated private Windows evidence after compiler path remapping and independent review. The previous target-specific digests have been superseded. No binary upload.
 
+## R1 development · Verify the Tauri installer payload
+
+Both Windows jobs on 8f9e01b rejected a comparison against the restored unbundled executable. The verifier now computes the expected format marker in memory and checks the full digest. The extracted local MSI matched exactly and failed comparison with the NSIS expectation. The application and installer inputs are unchanged. See PR #2 for the corrected hosted run.
+

@@ -162,3 +162,7 @@ WiX included an older local cdylib from a shared release directory. Restricted d
 
 Resolved native prompt examples after skip and keep-both, preflighted directory destinations, preserved published results across late cancellation, moved the recording guard before final framing verification and inspected one open file for header, size and digest. Windows passed 62 default tests, including nine focused file cases. Packaging now remaps local Rust source paths, rejects builder paths and release DLLs, and checks installed executable bytes. Native approvals require exact artifact and notice digests. External hardware and release authority remain outstanding.
 
+## R1 development · Verify the Tauri installer payload
+
+Both Windows jobs on 8f9e01b rejected a comparison against the restored unbundled executable. The verifier now computes the expected format marker in memory and checks the full digest. The extracted local MSI matched exactly and failed comparison with the NSIS expectation. The application and installer inputs are unchanged. See PR #2 for the corrected hosted run.
+
