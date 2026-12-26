@@ -80,3 +80,7 @@ The Android 14 integration job provisions a disposable AVD on hosted Ubuntu, tes
 
 The first disposable Android runner lacked sdkmanager on PATH. Resolve SDK utilities under ANDROID_HOME and pin checkout and setup-node to upstream v6 commits after the Node 20 runner warning.
 
+## R1 development · Emulator runner recovery
+
+Hosted SDK provisioning passed. The first headless process exited before boot. Added Linux runtime libraries, bounded CPU and memory settings, SwiftShader and boot failure reporting. The verification script still requires a live disposable emulator and fails on boot errors.
+
