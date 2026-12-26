@@ -34,3 +34,23 @@ All meaningful product, architecture, and security changes are recorded here. Da
 - Did not restore the archive's pre-implementation handoff or old milestone sequence; current implementation status and roadmap remain authoritative.
 - Application source was not changed.
 
+## 2026-12-26 — Milestone 1 core infrastructure (in progress)
+
+- Added accurate ADB state parsing, disconnected device retention, session generations, and explicit stale-safe device inspection targets.
+- Switched read-only discovery to the loopback ADB smart socket so refresh does not start, stop, or replace a server; added unavailable/conflict reporting and response bounds.
+- Added reusable direct-process execution with deadlines, cancellation, bounded concurrent output capture, and typed outcomes.
+- Added English/Arabic localization, persisted language selection, RTL switching, locale formatting, and a translation completeness check.
+- Added exact frontend dependency versions and lockfiles, Linux prerequisite guidance/checking, and removed unused external font CSP permissions.
+- Added the missing Windows application icon required by Tauri's resource build.
+- Updated project status/security/roadmap docs to distinguish implemented controls from remaining provenance, redaction, Linux validation, and manual-discovery work.
+- Verified locale completeness (74 keys), frontend production build, Rust formatting/check, 13 Rust tests, and Windows x64 MSI/NSIS bundles. Linux compilation was unverified. Rust emits six dead-code warnings for foundation contracts and helpers not yet consumed by runtime workflows.
+- No M2+ workflows were added.
+
+## 2026-12-26 — Milestone 1 review remediation
+
+- Changed failed ADB observations to preserve last-known device facts, mark freshness as unverified, and block inspection. Rediscovery issues a fresh generation so old targets remain invalid. Only a successful complete list, including an empty list, can mark devices disconnected.
+- Added Windows Job Object and Unix process-group cleanup for subprocess trees, with suspended Windows startup, pipe polling, a 300 ms cleanup budget and explicit incomplete capture reporting. Windows builds require Rust 1.100+.
+- Applied one absolute ADB socket deadline across connection, write, status, length, and payload handling.
+- Added regressions for unavailable/conflicting/protocol ADB observations, successful empty observations, stale-target recovery, descendant-inherited pipes on timeout/cancellation, and slow-trickle socket responses.
+- Reconciled the product status matrix and implementation documents. Windows passed all 24 Rust tests, formatting, static checks and frontend build with 76 matching localization keys. Six library dead-code warnings remain. Linux build and real-device coverage remain unverified.
+

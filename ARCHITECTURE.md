@@ -9,7 +9,7 @@
 | Desktop shell | Tauri 2 | Rust core, native webview UI, Windows and Linux targets with controlled IPC surface |
 | UI | TypeScript + React + Vite | Broad component ecosystem, accessible desktop UI, fast iteration, typed client boundary |
 | Core | Rust | Safe process management, concurrency, filesystem handling, shared platform abstractions |
-| Android transport | Official Android SDK Platform Tools (`adb`, `fastboot`) as pinned/manageable subprocess dependencies | Mature compatibility surface and official toolchain; avoid reimplementing ADB protocol in R1 |
+| Android transport | ADB server smart-socket client for read-only discovery in M1; official Android SDK Platform Tools for later device operations | Discovery can query an existing server without taking ownership or triggering the official client’s version-mismatch server replacement behavior |
 | Screen control | Upstream scrcpy executable and its server, invoked through an integration adapter | Proven low-latency solution; do not fork or reimplement its protocol in R1 |
 | File transfer | Windows: evaluate native Windows Portable Devices (WPD) API; Linux: integrate with system MTP/GVFS first, with optional libmtp adapter only if product-owned session management proves necessary | Respect existing drivers/OS device ownership and avoid privileged USB-driver replacement |
 | Persistence | SQLite for settings, device aliases, operation metadata, and history; no copied personal data by default | Local, transactional, migration-friendly state without mandatory cloud |
@@ -62,13 +62,27 @@ The Tool Manager tracks approved source, version, license, checksum/signature wh
 
 ### Implementation status
 
-The logical modules above describe the target architecture. Currently, only the Tauri shell, one typed `list_devices` command, ADB executable lookup, synchronous ADB subprocess calls, basic device parsing, and the Device Center UI exist. The current IPC response is typed at the Rust/JSON boundary, but errors are plain strings and there is no versioned use-case contract, operation ID/event stream, policy layer, risk classification, session-generation binding, or persistence. MTP, Fastboot operations, scrcpy integration, and platform-specific adapters are not implemented.
+M1 implements a Tauri Device Center with startup and manual `list_devices` snapshots, ADB executable lookup and version display, and read-only `inspect_device` requests. The registry tracks authorization, offline, disconnected, unknown and bootloader states. Recovery and sideload currently share the bootloader label.
+
+Rust returns typed device records, observation status, per-device freshness and structured application errors. The English and Arabic catalogs cover the current Device Center. The committed npm and Cargo locks pin dependency resolution.
+
+Not implemented: a full versioned operation API/event stream, centralized Operation Engine, persistent device/session store, active discovery/polling, ADB device commands, MTP, Fastboot actions, scrcpy, and Linux packaging. Windows x64 packaging passed locally. Linux uses shared Rust/UI code and has a prerequisite detector plus development guidance; Linux compilation/package compatibility remains unverified until run in a suitable Linux environment. Real-device multi-OEM and multi-device coverage is also unverified.
 
 ## 4. Process and device lifecycle
 
-**Target behavior:** At startup validate bundled-tool signatures/version manifest, locate or launch the managed ADB server, and report conflicts with an external server. Do not kill another ADB server without explaining impact and obtaining a user action. Discovery is event-driven and debounced. Every operation receives an immutable target session ID and rechecks that mapping immediately before execution. Disconnect invalidates active sessions; operations cancel or return a clearly partial state. Reconnect creates a new generation so stale UI actions cannot execute on the replacement device.
+**Target behavior:** Validate bundled-tool signatures/version manifest, then explicitly manage or attach to ADB according to a documented ownership policy. Do not kill another ADB server without explaining impact and obtaining a user action. Discovery is event-driven and debounced. Every operation receives an immutable target session ID and rechecks that mapping immediately before execution. Disconnect invalidates active sessions; operations cancel or return a clearly partial state. Reconnect creates a new generation so stale UI actions cannot execute on the replacement device.
 
-**Current behavior and gaps:** A user-triggered refresh invokes `adb devices -l`; no polling/event-driven discovery, disconnected state, managed server lifecycle, or server-conflict detection exists. The official ADB client may start/use its server. The UI currently labels any selected ADB row “Connected through ADB,” including unauthorized or offline rows; status wording must be corrected before operations are added. No operation currently has a target-generation binding.
+**Discovery today**
+
+The client sends `host:devices-l` to an existing server at `127.0.0.1:5037`. It never launches or replaces the server. One monotonic two-second budget covers connection, writes, status, four hexadecimal length digits and payload. Partial I/O uses only the remaining time. Device lists are limited to 32 KiB and failure messages to 4 KiB. Invalid UTF-8, malformed rows, unrecognized state tokens or duplicate serials invalidate the entire observation.
+
+| Observation | Registry and UI |
+|---|---|
+| Valid list | Reconcile every row. Mark omitted devices disconnected from ADB, even when the list is empty. This says nothing about USB cable presence. |
+| Unavailable, timeout, conflict or invalid response | Keep previous metadata, state and generation as `last_known`. Hide the live count and readiness indicators, skip inspection and reject target resolution. |
+| Device seen again | Issue a new generation after any failed observation, observed absence or changed transport ID. A continuous session retains its generation. |
+
+Inspection validates `{deviceId, sessionGeneration}` against the latest registry. The UI limits refresh to one request at a time and renders connection facts from its snapshot. Manual refresh can miss an intervening reconnect with unchanged identifiers.
 
 Use a single managed ADB server per app instance where feasible. Avoid competing embedded ADB implementations. Multiple devices are routed by serial on every command. Wireless endpoints are treated as network targets and display their address/session state.
 
@@ -76,7 +90,13 @@ Use a single managed ADB server per app instance where feasible. Avoid competing
 
 Never interpolate user-entered text into a shell command. Launch executable plus argument array with a controlled environment and working directory. Target behavior requires operation-specific deadlines, output-size limits, cancellation, structured stdout/stderr parsing, and redaction. Avoid invoking `cmd.exe`, PowerShell, or a POSIX shell except for a documented adapter that cannot be expressed as a direct process call. User-visible “custom command” (if later offered) is a separate advanced capability with clear device and shell boundary.
 
-**Current gaps:** ADB is launched with direct argument arrays, but `Command::output()` has no deadline and buffers stdout and stderr before the 1 MiB stdout check, so the current size check does not bound memory use. Error handling truncates the first stderr line to 240 characters; it does not redact identifiers or secrets. Cancellation and process cleanup are not implemented. These are open remediation items, not delivered controls.
+**Current runner**
+
+Only the optional `adb version` probe uses the runner. Its separate two-second timer starts before setup. It retains up to 4 KiB per pipe while draining excess data. The runner alternates reads of available bytes using Windows `PeekNamedPipe` or Unix `poll`. There are no reader threads or blocking joins. Parent exit alone cannot report completion while a descendant retains a writer.
+
+Windows creates the child suspended, assigns it to a private kill-on-close Job Object and resumes the primary thread only after assignment. This uses Rust 1.100+ on Windows. Unix creates a private process group before execution. Timeout or cancellation requests termination for the job or group and direct child, then polls for child exit and EOF for up to 300 ms. A failed reap returns `WaitFailed`. Missing EOF or a pipe error sets `output_complete = false` and precludes success. Truncation has separate flags. OS call latency and scheduling can extend elapsed time. The Windows tests exercise ordinary descendants. Unix behavior is unverified.
+
+The process adapters use the existing locked crates `windows-sys` 0.61.2 and `libc` 0.2.192 as direct platform dependencies. No device tools were added. Stderr stays out of UI responses. Diagnostic redaction is pending.
 
 ## 6. Platform strategy
 
@@ -94,17 +114,17 @@ Out of scope. Avoid platform assumptions that block future ports, but do not add
 
 ## 7. Interface contracts
 
-Frontend invokes named use cases through versioned typed payloads. Every device operation includes an explicit target; the backend does not infer a target from the UI selection. Long operations return an operation ID and stream typed events (`started`, `progress`, `warning`, `completed`, `failed`, `cancelled`, `interrupted`). UI cannot construct arbitrary executable paths or raw command lines. Errors include a stable language-independent code, safe technical details, troubleshooting hint, and optional redacted detail; the frontend maps codes to localized messages. Capabilities are discovered per device/session rather than inferred only from Android version. This is a target contract; current errors remain plain strings.
+Frontend invokes named use cases through versioned typed payloads. Every device operation includes an explicit target; the backend does not infer a target from the UI selection. Long operations return an operation ID and stream typed events (`started`, `progress`, `warning`, `completed`, `failed`, `cancelled`, `interrupted`). UI cannot construct arbitrary executable paths or raw command lines. Errors include a stable language-independent code, safe technical details, troubleshooting hint, and optional redacted detail; the frontend maps codes to localized messages. Capabilities are discovered per device/session rather than inferred only from Android version. Versioned operations, events and capability evidence remain planned. Current IPC errors include a stable code, a translation key and an optional technical detail.
 
 ## 7.1 Localization contract
 
-All user-facing strings live in centralized locale resources, with English as default/fallback and Arabic resources supporting RTL. Persist language selection, format dates/numbers with the chosen locale, and detect missing translations during development/release checks. Components must use direction-aware layouts and avoid hardcoded directional assumptions. Additional languages are resource additions. Current UI strings are hardcoded; localization is not implemented.
+The current Device Center uses centralized English/Arabic resources, persisted locale selection, document lang and RTL/LTR switching, locale number/date formatters, and a checker for all 76 resource keys and placeholders. Other modules are not localized because they are not implemented. Additional languages require registering a resource catalog and locale.
 
 ## 8. Licensing and supply chain
 
 Maintain a dependency bill of materials with versions, hashes, source URLs, licenses, and update owner. The Android Platform Tools terms and scrcpy GPL-3.0-or-later license require a release/legal packaging review; bundling and distribution must preserve applicable notices/source obligations. If obligations or binary provenance cannot be met, use a user-installed upstream tool with verified version detection until resolved. Never download binaries from unofficial mirrors. The official scrcpy repository warns against unofficial downloads ([scrcpy](https://github.com/Genymobile/scrcpy)); Android identifies Platform Tools as an SDK component ([Android](https://developer.android.com/tools/releases/platform-tools)).
 
-**Current gaps:** `package.json` uses semver ranges and there is no npm lockfile; there is no `Cargo.lock`. The repository does not yet have a dependency inventory, tool manifest, verified hashes/signatures, provenance record, or update verification path. The current app-relative/PATH ADB lookup accepts an executable without integrity verification. The Tauri CSP still permits Google Fonts origins even though the current stylesheet uses system fonts and makes no font request. Remove that stale allowance during a source/configuration change; this documentation-only reconciliation does not alter it.
+**Current behavior and gaps:** Frontend dependencies use exact direct versions with a committed npm lockfile, and Rust dependencies use `Cargo.lock`. This improves resolution reproducibility but does not replace dependency review or a software bill of materials. A tool provenance/integrity manifest schema and release verification expectations are documented in [docs/tool-provenance.md](docs/tool-provenance.md); implementation is still design work. ADB lookup accepts a configured/app-relative/PATH executable without checksum/signature verification. The unused Google Fonts CSP origins were removed; the UI uses system fonts.
 
 ## 9. Validation spikes before feature breadth
 

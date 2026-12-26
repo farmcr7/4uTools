@@ -4,7 +4,7 @@
 
 ## Project status
 
-Planning is complete. Milestone 1, the device foundation, is in progress. The current application is an initial Tauri/React/Rust shell with manual ADB device discovery and a Device Center UI. MTP transfers, selective backup/restore, app management, diagnostics, screen integration, localization, packaging, and Linux release support are not implemented yet. See [HANDOFF.md](HANDOFF.md) for the current state and next actions.
+Milestone 1 is being implemented on `codex/milestone-1-core-infrastructure`. The app currently has a Tauri/React/Rust Device Center, manual refresh against an already-running local ADB server, typed ADB device states, session generations, explicit device inspection targets, a bounded subprocess boundary, and English/Arabic UI localization. This does not start, stop, or replace the ADB server. MTP transfers, selective backup/restore, app management, diagnostics, screen integration, tool integrity verification, and signed releases remain planned. Local Windows x64 MSI and NSIS builds have passed. Linux builds and real-device coverage remain unverified. See [HANDOFF.md](HANDOFF.md) for verified progress and remaining work.
 
 ## Product and engineering documents
 
@@ -22,7 +22,14 @@ Planning is complete. Milestone 1, the device foundation, is in progress. The cu
 
 Windows is the first platform. Linux compatibility is considered in shared architecture and is planned for validation. ADB requires Android-side debugging authorization. MTP requires supported USB file-transfer mode and host integration. Root, bootloader, private app data, full-device backup, and firmware behavior are device- and Android-dependent; the product does not promise universal access or repair. Details are in [SPEC.md](SPEC.md).
 
-## Current development state
+## Development setup
 
-Git has not been initialized, and the workspace has no lockfiles, bundled Android tools, or installer. ADB is found from `FOURUTOOLS_ADB_PATH`, app-relative locations, or `PATH`; executable provenance and integrity verification are open work. The current implementation has no enforced ADB timeout, only post-buffer output size checking, and incomplete error redaction. Consult the architecture and handoff documents before extending the transport code.
+Install Node.js/npm and Rust using their official distribution channels. Windows builds require Rust 1.100 or newer for suspended process startup. On Windows, install the current Tauri prerequisites and WebView2 runtime as described in the [Tauri prerequisite guide](https://v2.tauri.app/start/prerequisites/). Linux prerequisites and the project checker are documented in [Linux development](docs/linux-development.md).
+
+```sh
+npm ci
+npm run tauri -- dev
+```
+
+ADB discovery is currently manual and expects a compatible ADB server already listening on `127.0.0.1:5037`. The app does not take ownership of or launch that server. ADB executable lookup checks `FOURUTOOLS_ADB_PATH`, app-relative resources, then `PATH`; executable provenance and integrity are not yet verified. See the project documents for exact security limits and milestone status.
 

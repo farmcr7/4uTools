@@ -28,7 +28,17 @@ Protect host and device data; make device authority visible; prevent accidental 
 - Preview support-bundle contents and provide redaction. Logcat and screenshots may contain messages, tokens, names, and other personal data.
 - Avoid elevated app execution. Linux udev guidance must be narrow and explain the permissions changed.
 
-These are required controls, not a statement that they are all implemented. The current ADB foundation has the following open gaps: no subprocess timeout; output is fully buffered before a size check; stderr is truncated but not redacted; no cancellation or process cleanup contract; no tool signature/hash verification; and no immutable device-session binding. The UI also mislabels unauthorized/offline rows as connected. See the prioritized remediation table in [ROADMAP.md](ROADMAP.md) and current state in [HANDOFF.md](HANDOFF.md).
+**Discovery and targets**
+
+Only complete, valid lists from the existing loopback ADB server can establish absence. A failed observation keeps the last known facts, marks them unverified and blocks target resolution. Reappearance after uncertainty, an observed disconnect or a changed transport ID issues a new generation. Inspection checks identity, freshness and generation. These checks cover cached read-only inspection. Future device commands must revalidate access immediately before use. The socket has one two-second deadline and limits of 32 KiB for a device list and 4 KiB for a failure message.
+
+**Process containment**
+
+The Windows runner creates a suspended child and resumes it after assignment to a private kill-on-close job. Setup failures abort the launch. The Unix adapter uses a separate process group. On timeout or cancellation the runner requests tree termination, then spends up to 300 ms polling for child exit and output completion. It checks both pipes for available data and never joins a reader thread. Incomplete capture cannot produce a successful result. Windows helper tests cover inherited pipes and an independent descendant connection.
+
+**Remaining exposure**
+
+Unix descendants can leave the process group. Such a process could survive beyond cleanup. Closing our pipe handles bounds the wait. Linux build, packaging and process behavior remain unverified, as does real multi-OEM coverage. Tool integrity enforcement and general diagnostic redaction remain planned. Treat version text and locally displayed device identifiers as sensitive. Keep them out of logs and exports without privacy review. See [tool provenance](docs/tool-provenance.md), [roadmap](ROADMAP.md) and [handoff](HANDOFF.md).
 
 ## 4. Risk classes
 

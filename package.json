@@ -5,19 +5,21 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc -b && vite build",
+    "check:locales": "node scripts/check-locales.mjs",
+    "check:linux-env": "bash scripts/check-linux-prereqs.sh",
+    "build": "npm run check:locales && tsc -b && vite build",
     "tauri": "tauri"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.9.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "@tauri-apps/api": "2.13.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.9.0",
-    "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0",
-    "typescript": "~5.9.3",
-    "vite": "^7.2.0"
+    "@tauri-apps/cli": "2.13.1",
+    "@types/react": "19.2.0",
+    "@types/react-dom": "19.2.0",
+    "typescript": "5.9.3",
+    "vite": "7.2.0"
   }
 }

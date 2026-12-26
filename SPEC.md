@@ -1,6 +1,7 @@
 # 4uTools Product Specification
 
-**Status:** Authoritative product baseline, reconciled 2026-12-25  
+**Status** Authoritative product baseline with Milestone 1 remediation under review.
+
 **Authority:** Product requirements and release scope. Architecture details live in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## 1. Product statement
@@ -11,7 +12,7 @@ The product should be useful for consumers, repair and support technicians, deve
 
 ## 1.1 Product language and localization
 
-English is the default and primary product language. Arabic is the secondary language. The UI and documentation-facing product design must allow additional languages later, including right-to-left layout where required. Localization is planned; the current UI contains English strings directly and has no localization framework.
+English is the default and primary product language. Arabic is the secondary language. The UI and documentation-facing product design must allow additional languages later, including right-to-left layout where required. The Device Center implements these language choices. See §5.1 for current coverage.
 
 ## 2. Product principles
 
@@ -98,18 +99,22 @@ Manage approved versions of ADB, Fastboot, scrcpy, and future utilities. Record 
 
 ## 5.1 Current implementation status
 
-This status describes the repository implementation as of 2026-12-25. It does not change the R1 requirements above.
+This table covers [PR #1](https://github.com/farmcr7/4uTools/pull/1). R1 requirements remain in effect.
 
 | Area | Status | Current evidence / boundary |
 |---|---|---|
 | Desktop shell and Device Center | **Partially implemented** | Initial Tauri/React/Rust shell and overview UI exist; navigation cards are placeholders. |
-| ADB discovery | **Partially implemented** | Manual refresh queries `adb devices -l`; authorized, unauthorized, offline, bootloader, model/product/transport fields are parsed. No continuous discovery or explicit disconnected state exists. |
-| Device selection | **Partially implemented** | UI selects an entry from the current snapshot; there are no mutating device operations or immutable operation-session binding yet. |
+| ADB discovery | **Implemented for manual snapshots** | Startup and refresh query an existing local server using `host:devices-l`. The app distinguishes authorized, unauthorized, offline, bootloader and unknown states. Recovery and sideload currently share the bootloader label. No continuous monitoring or Fastboot discovery. |
+| Observation failures | **Implemented** | A valid complete list marks missing devices disconnected from ADB, including all previous devices if empty. A failure keeps the last known facts, marks them unverified and blocks target resolution. |
+| Device selection | **Implemented for read-only inspection** | Each request identifies the device and session generation. Rediscovery after a gap, reconnection or a changed transport ID requires a new generation. No device commands or operation engine yet. |
+| Process and socket limits | **Verified on Windows with test peers and helper processes** | One two-second ADB request budget, capped frames, bounded subprocess output and process tree cleanup on cancellation and timeout. See [architecture](ARCHITECTURE.md) for limits. |
+| Localization | **Implemented for Device Center** | English default, Arabic RTL, local preference where storage is available, localized counts, a date formatter and a check for missing keys and mismatched placeholders. There is no visible date field yet. |
+| Platform validation | **Partial** | Local Windows x64 MSI and NSIS builds. Linux build and packaging, installation testing and multi-OEM hardware coverage remain unverified. |
 | ADB tool setup and integrity | **Partially implemented** | ADB is found by environment variable, app-relative path, or PATH. There is no bundled tool, signature/hash verification, manifest, or provenance inventory. |
 | MTP discovery and file transfer | **Planned** | No MTP implementation; MTP-only devices are not shown. |
 | Selective Backup & Restore | **Planned** | User-selected accessible-file backups, versioned manifests/checksums, and safe restore are R1 requirements, but no backup engine exists. |
 | App management, Fastboot maintenance, diagnostics, wireless pairing, scrcpy | **Planned** | No feature implementation beyond roadmap/UI placeholders. |
-| Operation Engine, compatibility evidence model, localization, tool manager, persistence, updates, packaging, Linux release | **Planned** | No operation engine, compatibility database, i18n system, tool manager, SQLite, updater, installer, or Linux packaging implementation. |
+| Operation Engine, compatibility evidence model, tool manager, database, updates and signed releases | **Planned** | No centralized engine, evidence database, integrity enforcement, SQLite store, updater or signed release yet. |
 | Root operations | **Not supported in current implementation** | Product direction remains no-root-first; future optional rooted operations are outside R1. |
 | Full-device backup, private app data extraction, arbitrary firmware repair | **Not supported as product promises** | Android/OEM limits and risk are described in the capability model; no implementation is planned for universal support. |
 
@@ -144,8 +149,8 @@ Explicitly out of R1: universal full-device backup/restore; contacts/SMS/call hi
 - Risk language uses concrete effects (“This erases user data”) and names the exact target. Avoid vague “optimize” buttons.
 - Keyboard access, scalable text, high-contrast states, and no color-only status encoding.
 - User data and backups have explicit storage locations; first-run defaults are local and visible.
-- English is the default, Arabic is the secondary language, and layouts must be localization-ready for future languages and right-to-left presentation. This is a product requirement; implementation is not yet localized.
-- All user-facing strings must come from centralized localization resources. Persist the user's selected language, use locale-aware date/number formatting, and detect missing translations. Backend errors use stable language-independent codes; the frontend maps them to localized messages. Current UI strings are hardcoded, so this is not yet implemented.
+- English is the default, Arabic is the secondary language, and layouts must be localization-ready for future languages and right-to-left presentation. The M1 Device Center implements these requirements for its current surface; later modules remain unimplemented.
+- All user-facing strings must come from centralized localization resources. Persist the user's selected language, use locale-aware date/number formatting, and detect missing translations. Backend errors use stable language-independent codes; the frontend maps them to localized messages. The current Device Center uses English/Arabic resources, persisted selection, direction switching, formatters, and a 76-key completeness check. Localization of unimplemented product areas is pending.
 
 ## 8. Success measures
 
