@@ -1,180 +1,578 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import licenseText from "../LICENSE?raw";
 import { invoke } from "@tauri-apps/api/core";
-import { applyLocale, formatNumber, hasMessageKey, loadLocale, saveLocale, t, type Locale, type MessageKey } from "./localization";
-
-type DeviceState = "authorized" | "unauthorized" | "offline" | "bootloader" | "disconnected" | "unknown";
-type ObservationFreshness = "current" | "last_known";
-type Device = {
-  deviceId: string;
-  serial: string;
-  sessionGeneration: number;
-  state: DeviceState;
-  freshness: ObservationFreshness;
-  model?: string;
-  product?: string;
-  transportId?: string;
+import { listen } from "@tauri-apps/api/event";
+import {
+  applyLocale,
+  formatDate,
+  formatNumber,
+  hasMessageKey,
+  loadLocale,
+  saveLocale,
+  t,
+} from "./localization";
+import {
+  Context,
+  NeedDevice,
+  Preferences,
+  Mtp,
+  hasApproval,
+  FactsGrid,
+  Screen,
+  Wireless,
+  Diagnostics,
+  type Device,
+  type Settings,
+  type Facts,
+  type Entry,
+} from "./workspace";
+import { Files, Apps } from "./Managers";
+type Snapshot = {
+  adbServer: string;
+  observation: string;
+  error?: { messageKey: string };
+  devices: Device[];
 };
-type AppError = { code: string; messageKey: string; technicalDetail?: string };
-type DeviceSnapshot = { adbServer: "available" | "unavailable" | "conflict" | "invalid_response"; observation: "fresh" | "timed_out" | "unavailable" | "conflict" | "invalid_response"; adbExecutableFound: boolean; adbVersion?: string; devices: Device[]; error?: AppError };
-type NavKey = "overview" | "files" | "apps" | "screen" | "diagnostics";
-
-const navItems: NavKey[] = ["overview", "files", "apps", "screen", "diagnostics"];
-
+type Progress = { id: string; done: number; total: number };
+const icons: Record<string, string> = {
+  overview: "M7 3h10v18H7z M11 18h2",
+  files: "M3 6h7l2 2h9v12H3z M3 11h18",
+  backup: "M6 17H4V5h16v12h-2 M12 21V10m-4 4 4-4 4 4",
+  apps: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
+  screen: "M3 4h18v13H3z M12 17v4 M8 21h8",
+  diagnostics: "M2 12h5l3-8 4 16 3-8h5",
+  wireless: "M2 8q10-9 20 0 M5 12q7-6 14 0 M9 16q3-3 6 0 M12 20h.1",
+  history: "M4 9a9 9 0 1 1 0 7 M4 4v5h5 M12 7v6l4 2",
+  settings: "M3 6h18 M3 12h18 M3 18h18 M7 4v4 M17 10v4 M10 16v4",
+  about: "M12 3a9 9 0 1 0 .1 0 M12 11v6 M12 7v.5",
+};
+function Icon({ name }: { name: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d={icons[name]} />
+    </svg>
+  );
+}
 export default function App() {
-  const [snapshot, setSnapshot] = useState<DeviceSnapshot | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [locale, setLocale] = useState<Locale>(loadLocale);
-  const [errorKey, setErrorKey] = useState<MessageKey | null>(null);
+  const [snapshot, snap] = useState<Snapshot>(),
+    [selected, select] = useState(""),
+    [page, setPage] = useState("overview"),
+    [locale, language] = useState(loadLocale),
+    [settings, configure] = useState<Settings>({ tools: [], platform: "" }),
+    [busy, spin] = useState(false),
+    [seen, time] = useState<Date>(),
+    [show, reveal] = useState(false);
+  const [message, notify] = useState(""),
+    [error, fail] = useState(""),
+    [jobs, history] = useState<Entry[]>([]),
+    [backupsOnly, filterHistory] = useState(false),
+    [backupJobs, backupHistory] = useState<Entry[]>([]),
+    [progress, tick] = useState<Progress>(),
+    [report, store] = useState<{ key: string; data: Facts }>();
   const refreshing = useRef(false);
-  const [busy, setBusy] = useState(false);
-
-  const refresh = useCallback(async () => {
-    if (refreshing.current) return;
-    refreshing.current = true;
-    setBusy(true);
-    setErrorKey(null);
+  const [comparing, compareBusy] = useState(false);
+  const [comparison, compare] = useState<
+    { target: Device; data?: Facts; issue?: string }[]
+  >([]);
+  async function compareDevices(targets: Device[]) {
+    if (comparing) return;
+    compareBusy(true);
+    const list = targets.slice(0, 8);
+    compare(list.map((target) => ({ target })));
     try {
-      const next = await invoke<DeviceSnapshot>("list_devices");
-      setSnapshot(next);
-      setSelectedId((current) => current && next.devices.some((device) => device.deviceId === current)
-        ? current
-        : next.devices.find((device) => device.state === "authorized")?.deviceId ?? next.devices[0]?.deviceId ?? null);
-    } catch (reason) {
-      setSnapshot((previous) => previous && {
-        ...previous, observation: "unavailable", error: undefined,
-        devices: previous.devices.map((device) => ({ ...device, freshness: "last_known" })),
-      });
-      setErrorKey(readErrorKey(reason));
+      for (const target of list) {
+        const { deviceId, sessionGeneration } = target;
+        try {
+          const data = await invoke<Facts>("operate", {
+            request: { kind: "facts", target: { deviceId, sessionGeneration } },
+          });
+          compare((rows) =>
+            rows.map((row) => (row.target === target ? { target, data } : row)),
+          );
+        } catch (e) {
+          compare((rows) =>
+            rows.map((row) =>
+              row.target === target
+                ? { target, issue: typeof e === "string" ? e : "error.generic" }
+                : row,
+            ),
+          );
+          if (e === "cancelled") {
+            compare((rows) =>
+              rows.map((row) =>
+                row.data || row.issue ? row : { ...row, issue: "cancelled" },
+              ),
+            );
+            break;
+          }
+        }
+      }
     } finally {
-      refreshing.current = false;
-      setBusy(false);
+      compareBusy(false);
     }
-  }, []);
-
+  }
+  const l = (k: string) => t(locale, hasMessageKey(k) ? k : "error.generic");
+  const call = useCallback(
+    async <T,>(cmd: string, args?: Record<string, unknown>) => {
+      try {
+        return await invoke<T>(cmd, args);
+      } catch (e) {
+        fail(typeof e === "string" ? e : "error.generic");
+      }
+    },
+    [],
+  );
+  const reload = useCallback(async () => {
+    const v = await call<Settings>("settings");
+    if (v) {
+      configure(v);
+      if (v.locale) language(v.locale);
+    }
+  }, [call]);
+  const loadHistory = useCallback(async () => {
+    const h = await call<Entry[]>("history");
+    if (h) history(h);
+  }, [call]);
+  useEffect(() => {
+    if (!backupsOnly) return;
+    let current = true;
+    void call<Entry[]>("history", { backups: true }).then((h) => {
+      if (current && h) backupHistory(h);
+    });
+    return () => {
+      current = false;
+    };
+  }, [jobs, backupsOnly, call]);
+  const visibleJobs = backupsOnly ? backupJobs : jobs;
+  const refresh = useCallback(
+    async (manual = false) => {
+      if (refreshing.current) return;
+      refreshing.current = true;
+      if (manual) spin(true);
+      const next = await call<Snapshot>("list_devices");
+      if (next) {
+        snap(next);
+        if (next.observation === "fresh") time(new Date());
+        select(
+          (id) =>
+            id || (next.devices.length === 1 ? next.devices[0].deviceId : ""),
+        );
+      } else snap(undefined);
+      refreshing.current = false;
+      spin(false);
+    },
+    [call],
+  );
+  useEffect(() => {
+    void reload();
+    void refresh();
+    void loadHistory();
+    const timer = setInterval(() => refresh(), 4000);
+    const events = [
+      listen("job", loadHistory),
+      listen<Progress>("progress", (e) => tick(e.payload)),
+    ];
+    return () => {
+      clearInterval(timer);
+      events.forEach((un) => void un.then((fn) => fn()));
+    };
+  }, [refresh, reload, loadHistory]);
   useEffect(() => {
     applyLocale(locale);
     saveLocale(locale);
   }, [locale]);
-
-  useEffect(() => { void refresh(); }, [refresh]);
-
-  const selected = snapshot?.devices.find((device) => device.deviceId === selectedId);
-  const selectedGeneration = selected?.sessionGeneration;
-
   useEffect(() => {
-    let active = true;
-    if (!selected || selected.freshness !== "current" || selected.state === "disconnected") return () => { active = false; };
-    const target = { deviceId: selected.deviceId, sessionGeneration: selected.sessionGeneration };
-    void invoke<Device>("inspect_device", { target }).catch((reason: unknown) => {
-      if (active) setErrorKey(readErrorKey(reason));
+    document.documentElement.dataset.theme = settings.theme || "system";
+  }, [settings.theme]);
+  const device = snapshot?.devices.find((d) => d.deviceId === selected);
+  const key = JSON.stringify([
+    selected,
+    device?.sessionGeneration,
+    device?.freshness,
+    device?.state,
+  ]);
+  const ready =
+    device?.state === "authorized" && device.freshness === "current";
+  const facts = report?.key === key ? report.data : {};
+  const active = jobs.filter((e) =>
+    ["queued", "running", "verifying"].includes(e.status),
+  );
+  const approved = hasApproval(settings, "adb");
+  const run = async <T,>(kind: string, data: object = {}, warning?: string) => {
+    const target = device
+      ? {
+          deviceId: device.deviceId,
+          sessionGeneration: device.sessionGeneration,
+        }
+      : undefined;
+    const host = [
+      "connect",
+      "pair",
+      "inspectBackup",
+      "portableImport",
+    ].includes(kind);
+    fail("");
+    notify("");
+    const result = await call<T>("operate", {
+      request: {
+        kind,
+        data,
+        target: host ? undefined : target,
+        confirmed: !!warning,
+      },
     });
-    return () => { active = false; };
-  }, [selected?.deviceId, selectedGeneration, selected?.state, selected?.freshness]);
-
-  // Inspection validates the target. Only discovery updates visible connection facts.
-  const displayDevice = selected;
-  const fresh = snapshot?.observation === "fresh";
-  const status = displayDevice ? deviceLabel(displayDevice, locale) : t(locale, "device.waiting");
-  const serverErrorKey = snapshot?.error && hasMessageKey(snapshot.error.messageKey) ? snapshot.error.messageKey : null;
-
+    if (result !== undefined && warning) notify("done");
+    if (kind === "facts" && result) store({ key, data: result as Facts });
+    await loadHistory();
+    return result;
+  };
+  useEffect(() => {
+    reveal(false);
+    if (ready && approved) void run("facts");
+  }, [key, approved]);
+  const online = snapshot?.observation === "fresh";
+  const changeLanguage = async () => {
+    const next = locale === "ar" ? "en" : "ar";
+    language(next);
+    await call("preference", { key: "locale", value: next });
+  };
+  const activity = (e: Entry) => (
+    <div className="split row" key={e.id}>
+      <div>
+        <strong>{l(e.kind)}</strong>
+        <small>
+          {formatDate(locale, new Date(e.created * 1000))} ·{" "}
+          {new Date(e.created * 1000).toLocaleTimeString(locale)} ·{" "}
+          {e.id.slice(0, 8)}
+        </small>
+        {e.count != null && (
+          <small>
+            {l("itemCount")} · {formatNumber(locale, e.count)}
+          </small>
+        )}
+        {e.issue && e.issue !== e.status && <small>{l(e.issue)}</small>}
+      </div>
+      <span>{l(e.status)}</span>
+      {["queued", "running", "verifying"].includes(e.status) && (
+        <>
+          <progress
+            aria-label={l(e.kind)}
+            value={
+              progress?.id === e.id && progress.total
+                ? progress.done
+                : undefined
+            }
+            max={progress?.total || 1}
+          />
+          <button onClick={() => call("cancel", { id: e.id })}>
+            {l("cancel")}
+          </button>
+        </>
+      )}
+    </div>
+  );
+  const candidates =
+    snapshot?.devices.filter(
+      (d) => d.state === "authorized" && d.freshness === "current",
+    ) || [];
+  const first = settings.platform && !settings.welcome;
+  const overview = (
+    <>
+      {approved && (candidates.length > 1 || comparison.length > 0) && (
+        <section>
+          <div className="split">
+            <h2>{l("compare")}</h2>
+            <button
+              disabled={
+                comparing || candidates.length < 2 || candidates.length > 8
+              }
+              onClick={() => compareDevices(candidates)}
+            >
+              {l("refresh")}
+            </button>
+          </div>
+          <p>{l("compareHelp")}</p>
+          {comparison.map(({ target, data, issue }) => {
+            const current = candidates.some(
+              (d) =>
+                d.deviceId === target.deviceId &&
+                d.sessionGeneration === target.sessionGeneration,
+            );
+            return (
+              <div key={target.deviceId} className="row split">
+                <button
+                  disabled={!current}
+                  onClick={() => select(target.deviceId)}
+                >
+                  <bdi>
+                    {target.model || target.product || l("format.deviceName")}
+                  </bdi>{" "}
+                  · #{target.sessionGeneration} · {target.transportId || "—"}
+                </button>
+                <span>
+                  {!current
+                    ? l("stale")
+                    : issue
+                      ? l(issue)
+                      : data
+                        ? [
+                            ["android", data.android],
+                            ["battery", data.battery],
+                            ["available", data.available],
+                          ]
+                            .map(
+                              ([k, v]) =>
+                                l(String(k)) +
+                                " " +
+                                (typeof v === "number"
+                                  ? formatNumber(locale, v)
+                                  : (v ?? "—")),
+                            )
+                            .join(" · ")
+                        : l("queued")}
+                </span>
+              </div>
+            );
+          })}
+        </section>
+      )}
+      {first && (
+        <section className="intro">
+          <h2>{l("intro")}</h2>
+          <p>{l("description")}</p>
+          <p>{l("privacy")}</p>
+          <button
+            className="primary"
+            onClick={async () => {
+              await call("preference", { key: "welcome", value: "done" });
+              await reload();
+              setPage("settings");
+            }}
+          >
+            {l("start")}
+          </button>
+        </section>
+      )}
+      {device && (
+        <section>
+          <div className="split">
+            <div>
+              <h2>
+                <bdi>
+                  {device.model || device.product || l("format.deviceName")}
+                </bdi>
+              </h2>
+              <p>
+                {l(
+                  device.freshness === "current"
+                    ? "device." + device.state
+                    : "device.lastKnownDescription",
+                )}
+              </p>
+            </div>
+            <button onClick={() => reveal(!show)}>
+              {l(show ? "hide" : "show")}
+            </button>
+          </div>
+          <FactsGrid
+            data={{
+              "device.id": show ? device.serial : "••••••",
+              transport: device.usb
+                ? "USB"
+                : l(
+                    device.serial.includes(":") ||
+                      device.serial.includes("._adb-")
+                      ? "wireless"
+                      : "wired",
+                  ),
+              "device.transportId": device.transportId ?? null,
+              session: device.sessionGeneration,
+              compat: l("unknown"),
+              product: device.product ?? null,
+              seen: seen?.toLocaleString(locale) ?? null,
+            }}
+          />
+        </section>
+      )}
+      {!ready || !approved ? (
+        <NeedDevice />
+      ) : (
+        <section>
+          <div className="split">
+            <h2>{l("facts")}</h2>
+            <button onClick={() => run("facts")}>{l("refresh")}</button>
+          </div>
+          <FactsGrid data={facts} />
+        </section>
+      )}
+      <Mtp />
+    </>
+  );
   return (
-    <main className="app-shell">
-      <aside className="rail" aria-label={t(locale, "app.eyebrow")}>
-        <div className="brand-mark" aria-label="4uTools">4u</div>
-        <nav>{navItems.map((item, index) => <button className={`nav-item ${index === 0 ? "active" : ""}`} key={item} title={t(locale, `nav.${item}` as MessageKey)} aria-label={t(locale, `nav.${item}` as MessageKey)}>
-          {icon(index)}<span>{t(locale, `nav.${item}` as MessageKey)}</span>
-        </button>)}</nav>
-        <button className="nav-item settings" title={t(locale, "nav.settings")} aria-label={t(locale, "nav.settings")}>⚙<span>{t(locale, "nav.settings")}</span></button>
+    <Context.Provider
+      value={{
+        l,
+        locale,
+        settings,
+        device,
+        server: snapshot?.adbServer,
+        ready: ready && approved,
+        run,
+        call,
+        reload,
+        setPage,
+      }}
+    >
+      <aside>
+        <div className="brand" dir="ltr">
+          <i>4</i>4uTools
+        </div>
+        <nav>
+          {Object.keys(icons).map((k) => (
+            <button
+              key={k}
+              aria-current={page === k ? "page" : undefined}
+              onClick={() => setPage(k)}
+            >
+              <Icon name={k} />
+              {l("nav." + k)}
+              {k === "history" && active.length > 0 && (
+                <b>{formatNumber(locale, active.length)}</b>
+              )}
+            </button>
+          ))}
+        </nav>
+        <footer>
+          <span className={online ? "led" : "led off"} />
+          {l(online ? "ready" : "waiting")}
+          <small>{l("local")}</small>
+        </footer>
       </aside>
-
-      <section className="workspace">
-        <header className="topbar">
-          <div className="title-block"><div className="eyebrow">{t(locale, "app.eyebrow")}</div><h1>{t(locale, "device.center")}</h1></div>
-          <div className="top-actions">
-            <label className="language-picker"><span>{t(locale, "language.label")}</span><select value={locale} onChange={(event) => setLocale(event.target.value as Locale)} aria-label={t(locale, "language.label")}>
-              <option value="en">{t(locale, "language.english")}</option><option value="ar">{t(locale, "language.arabic")}</option>
-            </select></label>
-            <label className="device-picker"><span>{t(locale, "device.active")}</span><select value={selectedId ?? ""} onChange={(event) => setSelectedId(event.target.value || null)} aria-label={t(locale, "device.active")}>
-              {!snapshot?.devices.length && <option value="">{t(locale, "device.noneSelected")}</option>}
-              {snapshot?.devices.map((device) => <option value={device.deviceId} key={`${device.deviceId}:${device.sessionGeneration}`}>
-                {t(locale, "device.itemName", { name: device.model ?? device.serial, state: deviceLabel(device, locale) })}
-              </option>)}
-            </select></label>
-            <button className="refresh-button" onClick={() => void refresh()} disabled={busy}>{busy ? t(locale, "action.scanning") : `↻  ${t(locale, "action.refresh")}`}</button>
+      <main>
+        <header>
+          <label>
+            {l("device.active")}{" "}
+            <select value={selected} onChange={(e) => select(e.target.value)}>
+              <option value="">{l("device.noneSelected")}</option>
+              {snapshot?.devices.map((d) => (
+                <option key={d.deviceId} value={d.deviceId}>
+                  {d.model || d.product || l("format.deviceName")} · #
+                  {d.sessionGeneration} · {d.transportId || "—"} ·{" "}
+                  {l(
+                    d.freshness === "current"
+                      ? "short." + d.state
+                      : "device.lastKnown",
+                  )}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="actions">
+            <button disabled={busy} onClick={() => refresh(true)}>
+              {l(busy ? "action.scanning" : "refresh")}
+            </button>
+            <button onClick={changeLanguage}>
+              {l(locale === "ar" ? "language.english" : "language.arabic")}
+            </button>
           </div>
         </header>
-
-        <div className="content">
-          {errorKey && <div role="alert" className="notice error"><strong>{t(locale, "status.discoveryFailed")}</strong><span>{t(locale, errorKey)}</span></div>}
-          {serverErrorKey && <div role="status" className={`notice ${snapshot?.adbServer === "conflict" ? "error" : ""}`}><strong>{t(locale, snapshot?.observation === "conflict" ? "server.conflictTitle" : "status.discoveryFailed")}</strong><span>{t(locale, serverErrorKey)}</span></div>}
-          {snapshot && !snapshot.adbExecutableFound && <div role="status" className="notice"><strong>{t(locale, "tool.notFoundTitle")}</strong><span>{t(locale, "tool.notFoundBody")}</span></div>}
-
-          <section className="hero-card">
-            <div className="hero-copy"><div className="status-line"><span className={`status-dot ${displayDevice && fresh ? displayDevice.state : "muted"}`} />{status}</div>
-              <h2>{displayDevice ? displayDevice.model ?? t(locale, "format.deviceName") : t(locale, "device.connect")}</h2>
-              <p>{displayDevice ? displayDevice.freshness === "last_known" ? t(locale, "device.lastKnownDescription") : stateDescription(displayDevice.state, locale) : t(locale, "device.connectHelp")}</p>
-              {!displayDevice && <div className="steps"><span><b>1</b>{t(locale, "device.stepCable")}</span><span><b>2</b>{t(locale, "device.stepApprove")}</span></div>}
+        <article>
+          <h1>{l("nav." + page)}</h1>
+          {snapshot?.error && (
+            <div className="notice">{l(snapshot.error.messageKey)}</div>
+          )}
+          {(error || message) && (
+            <div
+              role="status"
+              className={"split notice " + (error ? "warn" : "")}
+            >
+              <span>{l(error || message)}</span>
+              <button
+                aria-label={l("close")}
+                onClick={() => {
+                  fail("");
+                  notify("");
+                }}
+              >
+                ×
+              </button>
             </div>
-            <div className="device-art" aria-hidden="true"><div className="phone"><div className="phone-camera"/><div className="phone-screen"><div className="screen-orbit"/><div className="screen-line"/><div className="screen-line short"/></div></div><div className="cable"/></div>
-          </section>
-
-          <div className="section-heading"><div><div className="eyebrow">{t(locale, "module.workspace")}</div><h2>{displayDevice ? t(locale, "device.overview") : t(locale, "device.getStarted")}</h2></div><span className="tool-version">{snapshot?.adbVersion ?? t(locale, "status.adbVersionUnavailable")}</span></div>
-
-          <div className="module-grid">
-            <Module title={t(locale, "module.files")} description={t(locale, "module.filesDescription")} icon="▤" status={t(locale, "module.filesStatus")} />
-            <Module title={t(locale, "module.apps")} description={t(locale, "module.appsDescription")} icon="◈" status={t(locale, "module.appsStatus")} />
-            <Module title={t(locale, "module.screen")} description={t(locale, "module.screenDescription")} icon="▣" status={t(locale, "module.screenStatus")} />
-            <Module title={t(locale, "module.diagnostics")} description={t(locale, "module.diagnosticsDescription")} icon="⌁" status={t(locale, "module.diagnosticsStatus")} />
+          )}
+          {active.length > 0 && (page !== "history" || backupsOnly) && (
+            <section aria-live="polite">{active.map(activity)}</section>
+          )}
+          <div key={page + key}>
+            {page === "overview" ? (
+              overview
+            ) : page === "settings" ? (
+              <Preferences />
+            ) : page === "wireless" ? (
+              <Wireless />
+            ) : page === "history" ? (
+              <section>
+                <p>{l("historyNote")}</p>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={backupsOnly}
+                    onChange={(e) => filterHistory(e.target.checked)}
+                  />
+                  {l("backupHistory")}
+                </label>
+                {visibleJobs.length ? visibleJobs.map(activity) : l("idle")}
+              </section>
+            ) : page === "about" ? (
+              <section>
+                <h2 dir="ltr">4uTools · 0.1.0</h2>
+                <details>
+                  <summary>{l("projectLicense")}</summary>
+                  <pre lang="en" dir="ltr">
+                    {licenseText}
+                  </pre>
+                  <p>{l("externalTerms")}</p>
+                </details>
+                {[
+                  "aboutNote",
+                  "privacy",
+                  "toolsInfo",
+                  "adbHelp",
+                  "linuxUsb",
+                  "linux",
+                ].map((k) => (
+                  <p key={k}>{l(k)}</p>
+                ))}
+                <code>
+                  developer.android.com/tools · github.com/Genymobile/scrcpy
+                </code>
+                <h2>{l("evidenceTitle")}</h2>
+                <p>{l("evidenceNote")}</p>
+                {settings.evidence?.map((e, i) => (
+                  <div className="row split" key={i}>
+                    <div>
+                      <strong>{l(e.capability)}</strong>
+                      <small dir="ltr">
+                        {e.manufacturer} {e.model} · Android {e.android} ·{" "}
+                        {e.transport} · {e.environment}
+                      </small>
+                    </div>
+                    <span>{l("level." + e.level)}</span>
+                  </div>
+                ))}
+              </section>
+            ) : page === "files" || page === "backup" ? (
+              <Files backup={page === "backup"} />
+            ) : page === "diagnostics" ? (
+              <Diagnostics facts={facts} />
+            ) : !ready || !approved ? (
+              <NeedDevice />
+            ) : page === "apps" ? (
+              <Apps />
+            ) : (
+              <Screen facts={facts} />
+            )}
           </div>
-
-          <section className="details-card">
-            <div className="details-title"><h3>{t(locale, "device.details")}</h3><span>{fresh ? t(locale, "device.count", { count: formatNumber(locale, snapshot?.devices.filter((device) => device.state !== "disconnected").length ?? 0) }) : t(locale, "device.notReported")}</span></div>
-            {displayDevice ? <div className="detail-grid"><Detail label={t(locale, "device.id")} value={displayDevice.serial} /><Detail label={t(locale, "device.state")} value={status} /><Detail label={t(locale, "device.product")} value={displayDevice.product ?? t(locale, "device.notReported")} /><Detail label={t(locale, "device.transportId")} value={displayDevice.transportId ?? t(locale, "device.notReported")} /></div> : <p className="empty-copy">{t(locale, fresh ? "device.noAuthorized" : "device.unknown")}</p>}
-          </section>
-          <footer>{t(locale, "footer.privacy")}</footer>
-        </div>
-      </section>
-    </main>
+        </article>
+      </main>
+    </Context.Provider>
   );
-}
-
-function Module({ title, description, icon, status }: { title: string; description: string; icon: string; status: string }) {
-  return <article className="module-card"><div className="module-top"><div className="module-icon" aria-hidden="true">{icon}</div><span className="module-arrow" aria-hidden="true">↗</span></div><h3>{title}</h3><p>{description}</p><div className="module-status"><span className="tiny-dot" />{status}</div></article>;
-}
-
-function Detail({ label, value }: { label: string; value: string }) { return <div className="detail"><span>{label}</span><strong>{value}</strong></div>; }
-
-function stateLabel(state: DeviceState, locale: Locale): string {
-  switch (state) {
-    case "authorized": return t(locale, "device.authorized");
-    case "unauthorized": return t(locale, "device.unauthorized");
-    case "offline": return t(locale, "device.offline");
-    case "bootloader": return t(locale, "device.bootloader");
-    case "disconnected": return t(locale, "device.disconnected");
-    default: return t(locale, "device.unknown");
-  }
-}
-
-function stateDescription(state: DeviceState, locale: Locale): string {
-  switch (state) {
-    case "authorized": return t(locale, "device.authorized");
-    case "unauthorized": return t(locale, "device.unauthorized");
-    case "offline": return t(locale, "device.offline");
-    case "bootloader": return t(locale, "device.bootloader");
-    case "disconnected": return t(locale, "device.disconnected");
-    default: return t(locale, "device.unknown");
-  }
-}
-
-function deviceLabel(device: Device, locale: Locale): string {
-  return device.freshness === "last_known" ? t(locale, "device.lastKnown") : stateLabel(device.state, locale);
-}
-function icon(index: number): string { return ["◫", "▤", "◈", "▣", "⌁"][index]; }
-
-function readErrorKey(reason: unknown): MessageKey {
-  if (typeof reason === "object" && reason !== null && "messageKey" in reason) {
-    const messageKey = (reason as { messageKey?: unknown }).messageKey;
-    if (typeof messageKey === "string" && hasMessageKey(messageKey)) return messageKey;
-  }
-  return "error.generic";
 }

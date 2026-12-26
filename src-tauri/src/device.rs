@@ -1,20 +1,12 @@
 use crate::{
     adb_server::{discover_device_list, ServerError},
     errors::{AppError, ErrorCode},
-    process::{successful_exit, CancellationToken, ProcessRequest, ProcessRunner},
 };
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    env,
-    ffi::OsString,
-    path::PathBuf,
     sync::{Arc, Mutex},
-    time::Duration,
 };
-
-const VERSION_TIMEOUT: Duration = Duration::from_secs(2);
-const TOOL_OUTPUT_LIMIT: usize = 4096;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -45,6 +37,7 @@ pub struct Device {
     pub model: Option<String>,
     pub product: Option<String>,
     pub transport_id: Option<String>,
+    pub usb: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -108,6 +101,10 @@ impl DeviceRegistry {
                 Some(existing)
                     if existing.state != DeviceState::Disconnected
                         && existing.freshness == ObservationFreshness::Current
+                        && existing.state == device.state
+                        && existing.product == device.product
+                        && existing.model == device.model
+                        && existing.usb == device.usb
                         && existing.transport_id == device.transport_id =>
                 {
                     existing.session_generation
@@ -147,9 +144,14 @@ impl DeviceRegistry {
 }
 
 pub fn discover_devices(registry: &Arc<Mutex<DeviceRegistry>>) -> DeviceSnapshot {
-    let adb = find_adb();
-    let adb_version = adb.as_ref().and_then(read_adb_version);
-    snapshot_from_observation(registry, discover_device_list(), adb.is_some(), adb_version)
+    static OBSERVE: Mutex<()> = Mutex::new(());
+    let _guard = OBSERVE.lock().unwrap_or_else(|e| e.into_inner());
+    snapshot_from_observation(
+        registry,
+        discover_device_list(),
+        crate::tools::detect("adb").is_some(),
+        None,
+    )
 }
 
 fn snapshot_from_observation(
@@ -235,59 +237,18 @@ fn target_for(device: &Device) -> DeviceTarget {
     }
 }
 
-fn read_adb_version(adb: &PathBuf) -> Option<String> {
-    let request = ProcessRequest {
-        executable: adb.clone(),
-        args: vec![OsString::from("version")],
-        env: Vec::new(),
-        timeout: VERSION_TIMEOUT,
-        stdout_limit: TOOL_OUTPUT_LIMIT,
-        stderr_limit: TOOL_OUTPUT_LIMIT,
-    };
-    let result = ProcessRunner
-        .run(request, &CancellationToken::default())
-        .ok()?;
-    if !successful_exit(&result) || result.stdout.truncated {
-        return None;
-    }
-    let stdout = String::from_utf8_lossy(&result.stdout.bytes);
-    Some(stdout.lines().take(2).collect::<Vec<_>>().join(" · "))
-}
-
-fn find_adb() -> Option<PathBuf> {
-    if let Some(configured) = env::var_os("FOURUTOOLS_ADB_PATH") {
-        let path = PathBuf::from(configured);
-        return path.is_file().then_some(path);
-    }
-
-    let executable = if cfg!(windows) { "adb.exe" } else { "adb" };
-    if let Ok(current_exe) = env::current_exe() {
-        for candidate in [
-            current_exe
-                .parent()
-                .map(|parent| parent.join("resources").join(executable)),
-            current_exe.parent().map(|parent| parent.join(executable)),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        }
-    }
-
-    env::split_paths(&env::var_os("PATH")?)
-        .map(|directory| directory.join(executable))
-        .find(|path| path.is_file())
-}
-
 fn parse_devices(output: &str) -> Result<Vec<Device>, ServerError> {
     // Reject the whole observation if even one row is ambiguous. Dropping rows
     // would turn invalid data into evidence that a known device disappeared.
     let mut devices = BTreeMap::new();
+    let mut transports = std::collections::BTreeSet::new();
     for line in output.lines() {
         let device = parse_device_line(line).ok_or(ServerError::Protocol)?;
+        if let Some(id) = &device.transport_id {
+            if !transports.insert(id.clone()) {
+                return Err(ServerError::Protocol);
+            }
+        }
         if devices.insert(device.device_id.clone(), device).is_some() {
             return Err(ServerError::Protocol);
         }
@@ -309,7 +270,7 @@ fn parse_device_line(line: &str) -> Option<Device> {
         "unauthorized" => DeviceState::Unauthorized,
         "offline" => DeviceState::Offline,
         "bootloader" => DeviceState::Bootloader,
-        "recovery" | "sideload" => DeviceState::Bootloader,
+        "recovery" | "sideload" => DeviceState::Unknown,
         "unknown" | "connecting" | "authorizing" | "rescue" | "detached" => DeviceState::Unknown,
         "no" if fields.next() == Some("permissions") => DeviceState::Unknown,
         _ => return None,
@@ -317,13 +278,19 @@ fn parse_device_line(line: &str) -> Option<Device> {
     let mut model = None;
     let mut product = None;
     let mut transport_id = None;
+    let mut usb = false;
     for field in fields {
-        if let Some(value) = field.strip_prefix("model:") {
+        if field.starts_with("usb:") {
+            usb = true;
+        } else if let Some(value) = field.strip_prefix("model:") {
             model = bounded_attribute(value);
         } else if let Some(value) = field.strip_prefix("product:") {
             product = bounded_attribute(value);
         } else if let Some(value) = field.strip_prefix("transport_id:") {
-            transport_id = Some(value.parse::<u64>().ok()?.to_string());
+            if transport_id.is_some() || !value.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            transport_id = Some(value.parse::<std::num::NonZeroU64>().ok()?.to_string());
         }
     }
 
@@ -336,11 +303,13 @@ fn parse_device_line(line: &str) -> Option<Device> {
         model,
         product,
         transport_id,
+        usb,
     })
 }
 
-fn valid_serial(serial: &str) -> bool {
+pub(crate) fn valid_serial(serial: &str) -> bool {
     !serial.is_empty()
+        && !serial.starts_with('-')
         && serial.len() <= 256
         && serial
             .bytes()
@@ -399,6 +368,25 @@ mod tests {
     }
 
     #[test]
+    fn rejects_ambiguous_transport_routes_and_marks_previous_devices_stale() {
+        for list in [
+            "a device transport_id:5\nb device transport_id:05",
+            "a device transport_id:1 transport_id:2",
+            "a device transport_id:0",
+            "a device transport_id:+5",
+            "-d device transport_id:1",
+        ] {
+            let registry = registry_with_authorized_device();
+            let snap = snapshot_from_observation(&registry, Ok(list.to_owned()), true, None);
+            assert_eq!(snap.observation, DiscoveryObservation::InvalidResponse);
+            assert_eq!(snap.devices.len(), 1);
+            let d = &snap.devices[0];
+            assert_eq!(d.freshness, ObservationFreshness::LastKnown);
+            assert!(registry.lock().unwrap().resolve(&target_for(d)).is_err());
+        }
+    }
+
+    #[test]
     fn parses_device_states_and_rejects_invalid_serials() {
         let devices = parse_devices(concat!(
             "serial-A device product:prod model:Pixel_8 transport_id:3\n",
@@ -444,6 +432,28 @@ mod tests {
         );
     }
 
+    #[test]
+    fn authorization_loss_permanently_invalidates_previous_selection() {
+        let mut registry = DeviceRegistry::default();
+        let d = registry
+            .reconcile(parse_devices("a device transport_id:5").unwrap())
+            .remove(0);
+        let target = target_for(&d);
+        registry.reconcile(parse_devices("a unauthorized transport_id:5").unwrap());
+        registry.reconcile(parse_devices("a device transport_id:5").unwrap());
+        assert!(registry.resolve(&target).is_err());
+    }
+    #[test]
+    fn changed_identity_retires_authorization() {
+        let mut r = DeviceRegistry::default();
+        for (i, (m, p)) in [("A", "X"), ("B", "X"), ("B", "Y")].into_iter().enumerate() {
+            let found = parse_devices(&format!(
+                "fixture device model:{m} product:{p} transport_id:1\n"
+            ))
+            .unwrap();
+            assert_eq!(r.reconcile(found)[0].session_generation, i as u64 + 1);
+        }
+    }
     #[test]
     fn ordinary_refresh_keeps_the_current_session_generation() {
         let mut registry = DeviceRegistry::default();

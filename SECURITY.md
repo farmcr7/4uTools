@@ -30,15 +30,23 @@ Protect host and device data; make device authority visible; prevent accidental 
 
 **Discovery and targets**
 
-Only complete, valid lists from the existing loopback ADB server can establish absence. A failed observation keeps the last known facts, marks them unverified and blocks target resolution. Reappearance after uncertainty, an observed disconnect or a changed transport ID issues a new generation. Inspection checks identity, freshness and generation. These checks cover cached read-only inspection. Future device commands must revalidate access immediately before use. The socket has one two-second deadline and limits of 32 KiB for a device list and 4 KiB for a failure message.
+Only complete, valid lists from the existing loopback ADB server can establish absence. A failed observation keeps the last known facts, marks them unverified and blocks target resolution. Reappearance after uncertainty, an observed disconnect or a changed transport ID issues a new generation. Inspection checks identity, freshness and generation. Device operations resolve the selected target again before commands and completion. CLI invocations preflight server version 41. Discovery alone uses no executable. The socket has one two-second deadline and limits of 32 KiB for a device list and 4 KiB for a failure message.
 
 **Process containment**
 
-The Windows runner creates a suspended child and resumes it after assignment to a private kill-on-close job. Setup failures abort the launch. The Unix adapter uses a separate process group. On timeout or cancellation the runner requests tree termination, then spends up to 300 ms polling for child exit and output completion. It checks both pipes for available data and never joins a reader thread. Incomplete capture cannot produce a successful result. Windows helper tests cover inherited pipes and an independent descendant connection.
+Before managed commands the runner removes ADB server routing, default serial, trace and scrcpy server overrides. Other user environment values are inherited. The Windows runner creates a suspended child and resumes it after assignment to a private kill-on-close job. Setup failures abort the launch. The Unix adapter uses a separate process group. On timeout or cancellation the runner requests tree termination, then spends up to 300 ms polling for child exit and output completion. It checks both pipes for available data and never joins a reader thread. Incomplete capture cannot produce a successful result. Windows helper tests cover inherited pipes and an independent descendant connection.
 
 **Remaining exposure**
 
-Unix descendants can leave the process group. Such a process could survive beyond cleanup. Closing our pipe handles bounds the wait. Linux build, packaging and process behavior remain unverified, as does real multi-OEM coverage. Tool integrity enforcement and general diagnostic redaction remain planned. Treat version text and locally displayed device identifiers as sensitive. Keep them out of logs and exports without privacy review. See [tool provenance](docs/tool-provenance.md), [roadmap](ROADMAP.md) and [handoff](HANDOFF.md).
+Unix descendants can leave the process group. Such a process could survive beyond cleanup. Closing our pipe handles bounds the wait. Ubuntu build, package and process tests have passed on CI. Hardware coverage is limited. Before use, the app checks approved executable and adjacent component digests and Windows WinVerifyTrust status using cached data. A changed set requires reapproval. This does not pin the publisher, check online revocation, authenticate system libraries or prevent a local replacement after validation. Users can explicitly approve unsigned tools. Redaction relies on default exclusions and user review. Treat version text and locally displayed device identifiers as sensitive. Keep them out of logs and exports without privacy review. See [tool provenance](docs/tool-provenance.md), [roadmap](ROADMAP.md) and [handoff](HANDOFF.md).
+
+**R1 review items**
+
+- Treat the renderer and installed tool directories as sensitive. The CSP limits network origins. Native picker selection and pending tool identity prevent arbitrary renderer paths. Rust displays native confirmations for approving executable digests, modifying packages, all planned transfers, portable imports, support exports, accessing logs and screenshots, starting screen sessions and changing wireless connections. Reports reject unknown or duplicate keys and bound text. Native approval names sensitive categories. Edited log and fact text still needs manual review. Screenshot and report bytes are staged, reread and published without replacing existing files. A screenshot rechecks its target before publication. Review remaining high-impact grants before release.
+- The generic ADB client may manage its server if another process replaces or stops the service after preflight. Polling, explicit targeting and post-checks cannot establish physical identity. No connection scanning or automatic wireless pairing is used.
+- Shared storage accepts portable names and rejects traversal, unsafe links, Android/data and Android/obb. Revalidation reduces filesystem races but does not make multi-file replacement atomic. Malicious concurrent writers, unusual filesystems, untrusted manifests and out-of-space behavior need additional review. A verified hash checks consistency, not authenticity.
+- Before IPC, captured logcat lines matching the selected serial, credential labels, common paths, URLs, address patterns or long digit strings are replaced with a marker. This heuristic may remove useful context and miss sensitive text. Logcat may contain secrets even after editing. Editing or recapturing logs clears export consent. Users can exclude all device facts. No auto-export. Pairing codes go to a short stdin pipe and are excluded from history. ADB device trust keys are managed by Android tools. Backups and exports are unencrypted. Keep them on protected storage.
+- Only use trusted APKs. AAPT2 and installation use the same staged copies, removed on normal return. Crashes can leave temporary copies. Package checks are scoped to user 0. Classification is rechecked after the native prompt. Other writers can still change state between the check and Android processing the command. Changing a user app may affect another profile or dependent apps. Do not use mutating workflows on production hardware until independently reviewed.
 
 ## 4. Risk classes
 
@@ -47,9 +55,9 @@ Unix descendants can leave the process group. Such a process could survive beyon
 | 0 — Read-only | Device facts, package list | Show target and source; bound output |
 | 1 — Ordinary/reversible | Copy file, install APK | Preview target/source, progress, verify outcome, allow cancel where possible |
 | 2 — Sensitive | Uninstall/disable package, clear data, privacy-sensitive export | Exact target, consequence statement, explicit confirmation, verification and audit record |
-| 3 — Destructive/high impact | Overwrite/delete, bootloader unlock, partition write, firmware flash, root shell | High-impact operations are excluded from R1; later work requires compatibility preflight, image provenance, recovery plan, second confirmation, and security review |
+| 3 — Destructive/high impact | Unrestricted overwrite/delete, bootloader unlock, partition write, firmware flash, root shell | High-impact operations are excluded from R1; later work requires compatibility preflight, image provenance, recovery plan, second confirmation, and security review |
 
-Selective file backup/restore is an R1 requirement. Its risk controls apply to archive parsing and host writes as well as device access: a backup is complete only after required checks pass, and restore cannot silently overwrite or delete data.
+The limited R1 exception for replacing selected shared files requires a preview, explicit overwrite selection, native confirmation and unchanged destination digest. Selective file backup/restore is an R1 requirement. Its risk controls apply to archive parsing and host writes as well as device access: a backup is complete only after required checks pass, and restore cannot silently overwrite or delete data.
 
 ## 5. Android-specific limitations
 
@@ -61,6 +69,8 @@ No account or telemetry is required for core operation. Do not upload logs, file
 
 ## 7. Security response
 
+Run npm audit and cargo audit against the committed locks. See [validation](docs/validation.md) for the Vite and SQLite fixes. No advisory findings in one snapshot does not constitute a security certification. The Linux native confirmation path requires a trusted Zenity installation on PATH.
+
 Report vulnerabilities privately through the repository’s configured security contact once established. Triage severity, affected versions, exploit conditions, and mitigations; publish a coordinated advisory and fixed release when appropriate. Do not include real device logs or personal data in public issues.
 
 ## 8. References
@@ -69,4 +79,11 @@ Report vulnerabilities privately through the repository’s configured security 
 - [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools)
 - [Tauri security and architecture](https://v2.tauri.app/concept/architecture/)
 - [scrcpy official repository and provenance warning](https://github.com/Genymobile/scrcpy)
+
+## Review findings and residual exposure
+
+- Device identity changes invalidate the old generation even on the same transport. Disconnect resolves the selected session after tool checks. Pairing requires an affirmative response naming the endpoint. Connect and disconnect also require a matching fresh observation. Local ADB server impersonation and changes between observation and launch remain trust assumptions.
+- Control mode requires [scrcpy clipboard autosync disabled](https://github.com/Genymobile/scrcpy/blob/v5.0.1/doc/control.md). Manual paste, drag/drop and APK installation in the external viewer can bypass desktop workflows. Use view-only mode on sensitive sessions. Select a distribution with exactly one adjacent scrcpy-server or scrcpy-server.jar. Other layouts are unsupported. OS libraries, the tool search environment and upstream publisher identity are outside local hash pinning.
+- Native prompts reject bidi override and isolate characters. Transfer consent shows a conflict count and up to six examples. Review all items in the application. An untrusted renderer remains a risk for misleading previews. Save only to trusted local directories. Directory replacement races, privileged local writers and dishonest remote content cannot be ruled out.
+- Portable import accepts a user-selected virtual stream on Windows or a mounted MTP file on Linux. A streamable Shell provider need not be a phone. File content is untrusted. No scan or source authentication is implied by matching bytes. Native dialog, driver and filesystem calls may block cancellation until they return. Forced exit can leave temporary files or unfinished media.
 

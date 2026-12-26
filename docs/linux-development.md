@@ -1,6 +1,6 @@
 # Linux Development Prerequisites
 
-4uTools shares Rust application services and the React/TypeScript frontend across Windows and Linux. Linux packaging and distro compatibility are not yet verified.
+4uTools shares Rust application services and the React/TypeScript frontend across Windows and Linux. [Ubuntu 24.04 x64 CI](https://github.com/farmcr7/4uTools/actions/runs/51980048726/job/160714185324) passed compilation, 39 default Rust tests, Debian packaging, extraction, a visible desktop window under Xvfb and a SQLite integrity check on 406f2c4. The virtual session reported GTK portal selection, PipeWire and RealtimeKit warnings. A separate [Android emulator run](https://github.com/farmcr7/4uTools/actions/runs/51980048752) exercised backend and upstream media operations. Hardware, installation, upgrades and other distributions remain unverified.
 
 ## Check the development environment
 
@@ -17,3 +17,17 @@ For Debian/Ubuntu, Tauri's current prerequisites include the build toolchain and
 ## Project boundary
 
 Shared device, error, and process contracts must remain in the common Rust crate. Linux-only package checks, desktop integration, udev guidance, and packaging belong behind platform adapters or platform-specific scripts. Do not run 4uTools as root as the normal device-permission fix. macOS is not part of this milestone.
+
+## Debian packaging
+
+Install the development libraries above plus patchelf and use Node 22 and a current stable Rust toolchain. Run the following in a clean checkout.
+
+```sh
+npm ci
+npm run check:linux-env
+npm run build
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+npm run tauri -- build --bundles deb --ci -- --locked
+```
+
+The generated .deb is under src-tauri/target/release/bundle/deb. Use an isolated test system for installation. A desktop session needs a working xdg-desktop-portal backend for pickers, zenity for native confirmation dialogs, gio and gvfs-backends for MTP and an appropriate USB permission rule for the manufacturer. Consult the distribution Android udev package and log out and back in after group changes. Keep the desktop app unprivileged. No macOS build is provided.

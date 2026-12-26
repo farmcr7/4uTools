@@ -1,6 +1,7 @@
 {
   "name": "4utools",
   "private": true,
+  "license": "MIT",
   "version": "0.1.0",
   "type": "module",
   "scripts": {
@@ -8,6 +9,7 @@
     "check:locales": "node scripts/check-locales.mjs",
     "check:linux-env": "bash scripts/check-linux-prereqs.sh",
     "build": "npm run check:locales && tsc -b && vite build",
+    "package:review": "node scripts/inventory.mjs --check && node scripts/collect-notices.mjs && tauri build --config src-tauri/tauri.review.conf.json",
     "tauri": "tauri"
   },
   "dependencies": {
@@ -20,6 +22,6 @@
     "@types/react": "19.2.0",
     "@types/react-dom": "19.2.0",
     "typescript": "5.9.3",
-    "vite": "7.2.0"
+    "vite": "7.3.8"
   }
 }

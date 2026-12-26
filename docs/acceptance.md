@@ -1,0 +1,34 @@
+# R1 acceptance record
+
+[Product requirements](../SPEC.md) govern acceptance. This review build is **blocked for production**. A pass applies only to the named environment or check. See [validation](validation.md), [distribution review](notices.md) and [package evidence](release.md). Keep [M1](https://github.com/farmcr7/4uTools/pull/1) and [R1](https://github.com/farmcr7/4uTools/pull/2) independent.
+
+## Engineering checks
+
+- [x] Windows x64 locked all-target check, formatting, Clippy with warnings denied, 53 default Rust tests, TypeScript, Vite, 281 matching English/Arabic keys and placeholders. Both opt-in Windows tests require an attached device.
+- [x] Verify stale generations, failed discovery versus absence, bounded runner and inherited pipes, cross-target plan isolation, backup reread before completion, no-clobber publication, cancelled and short imports, APK staging, strict report schema and common sensitive log suppression with regression tests.
+- [x] Check both dependency locks against available advisories. Verify the 391-version inventory, 206 runtime candidates and supplemental references. Confirm the release check rejects missing decisions.
+- [x] Build and signature-check synthetic APKs locally. Exercise SDK package lifecycle, Rust discovery and synthetic transfers, backup and restore, screenshot framing and bounded log capture on a disposable Android 14 emulator. Test the Rust scrcpy launch path with pinned tools, no input, a six-second recording and decoded audio and video. [Evidence on edee3e9](https://github.com/farmcr7/4uTools/actions/runs/51985819992).
+- [x] Produce private unsigned x64 Windows MSI and NSIS review packages. Inspect the MSI file table, verify local sizes and SHA-256 against the [evaluation record](release.md).
+- [x] [Ubuntu 24.04 amd64](https://github.com/farmcr7/4uTools/actions/runs/51987042945/job/160736388694) passed 54 default Rust tests and installed the review package. Verified both text resources, a visible window, SQLite v2 integrity, uninstall and metadata retention. GTK portal, RealtimeKit and PipeWire warnings remain.
+- [x] Windows Server 2022 [MSI](https://github.com/farmcr7/4uTools/actions/runs/51987042945/job/160736388431) and [NSIS](https://github.com/farmcr7/4uTools/actions/runs/51987042945/job/160736388966) passed installation, both notice comparisons, launch, same-version repair or reinstall, relaunch, removal and metadata retention on cd65d5e.
+- [ ] Obtain independent maintainer review of both PRs. Three read-only AI passes on the original R1 branch provided engineering findings. They do not represent review approval.
+
+## Device and desktop matrix still required
+
+The latest Windows check found zero authorized ADB sessions and zero active WPD entries. Earlier Pixel evidence remains scoped to the recorded revision. No physical Linux desktop or secondary device was available.
+
+- [ ] Test Pixel, Samsung and a third OEM across supported Android versions. Check initial authorization, denied or revoked access, offline, unplug, reconnect, driver advice, server interruption, concurrent USB and Wi-Fi, selection changes and no wrong-target action. Compare at least two authorized devices with the same model, cancel mid-comparison and reconnect one while the other completes.
+- [ ] Test Windows virtual-stream and Linux GVFS imports with real devices. Include locked phones, missing driver or mount, duplicates, empty and large files, Unicode, removal and cancellation during reads. Verify errors, progress, data and cleanup. Confirm OS handoff and separately qualify two-way MTP folder workflows. In-app support currently covers one incoming file.
+- [ ] Exercise ADB directory transfer and restore from the UI with real conflicts, storage exhaustion, concurrent writers, long paths, corrupted media and physical interruption. Inspect partial results and retry without replacing changed destinations. Exercise private-path refusals. Hard cancellation during driver or picker calls and automatic recovery of every partial write remain open.
+- [ ] Verify desktop native consent on disposable devices for APK install, splits, update, user disable and removal, system restrictions and work-profile policy. Confirm refusal and denial on-device. SDK command tests skip desktop dialogs.
+- [ ] Complete Android 11+ pairing with separate pairing and connection ports, expired/wrong codes, peer failure, successful connect and disconnect, automatic mDNS behavior, stale targets and firewall recovery on a trusted network. No live pairing endpoint was available.
+- [ ] Verify live screen rendering, opt-in control, manual clipboard behavior, audio and protected-content restrictions, normal recording close and interrupted output across supported tools and OEMs. A headless recording cannot establish interactive playback.
+- [ ] Validate diagnostics and export consent in English and Arabic, custom text and false negatives in log filtering, offline status, private screenshots and device identifiers. Complete keyboard, scaling, contrast, screen-reader and RTL review on real desktops. Keep compatibility labels tied to recorded evidence.
+
+## Release and operational gates
+
+- [ ] Verify both Windows installers on clean Windows 10 and 11 clients, including WebView2 prerequisites, previous-version upgrade, same-version maintenance, user data retention, uninstall, downgrade refusal and rollback. Hosted Server testing is narrower. No disposable client images or previously released signed packages were available.
+- [ ] Qualify installation on a second Linux family, desktop portals and Zenity, permissions, udev, GTK/WebKitGTK, multimedia, accessibility, upgrade and removal. Hosted Ubuntu under Xvfb covers one environment.
+- [ ] Complete publisher and provenance review, local tool renewal and tamper response, update channel controls, local troubleshooting and recovery guidance. Current updates are manual. Test crash recovery against corrupted databases, unclean exits and interrupted writes. Finish independent security and privacy review.
+- [ ] Review final linked code, generated code, native payloads, runtime installers and distribution channel terms. Record included/excluded evidence and license choices, notices and corresponding source where applicable. Resolve all decisions and rerun the release gate. The first-party MIT grant does not clear third-party materials.
+- [ ] Have the release maintainer verify a reproducible candidate, approved version and signing process on clean systems. Production signing credentials, distribution approval and a clean-room rebuild were unavailable. Recheck hashes, signatures and installation after signing. No binary publication or merge is authorized here.

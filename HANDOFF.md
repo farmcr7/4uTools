@@ -1,14 +1,14 @@
 # 4uTools Handoff
 
-**Updated:** 2026-12-26
-**Phase** Milestone 1 remediation is under independent review in [PR #1](https://github.com/farmcr7/4uTools/pull/1) on `codex/milestone-1-core-infrastructure`. Linux and hardware checks remain open.
+**Updated** 2026-12-26
+**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. Windows evaluation installers from a19e45c include provisional third-party notices. On cd65d5e all three installer probes passed, including installed notice comparisons. The Android emulator passed the Rust roundtrip and supervised recording. Physical validation and third-party clearance remain open. Refer to the [acceptance list](docs/acceptance.md) for missing evidence. See the scoped evidence and warnings in [validation](docs/validation.md).
 
 ## Current decisions
 
 - Windows is the primary target; Linux remains in the shared design and CI plan; macOS is deferred.
 - Tauri 2 + React/TypeScript UI and Rust application core are the selected baseline.
 - Official Android Platform Tools are the initial ADB/Fastboot integration; scrcpy is the screen engine.
-- MTP is an OS-sensitive integration: investigate Windows WPD and Linux desktop MTP before choosing a shared library.
+- MTP is an OS-sensitive integration: use WPD and GVFS counts, queued single-file import with a native picker and desktop delegation for other copies.
 - R1 includes device overview, transfers, conservative app workflows, screen control, diagnostics, and guided wireless debugging.
 - R1 also includes selective backup/restore of user-selected accessible files, not private app data or full-device state.
 - English/Arabic resource localization, persisted language choice, RTL direction, locale-aware number/date formatting, and missing/extra translation key checks are implemented in the current branch.
@@ -17,18 +17,9 @@
 
 ## Implementation state
 
-- Added initial Tauri 2 / React / TypeScript / Rust project shell.
-- Rust discovery queries the already-running `127.0.0.1:5037` ADB smart socket directly; it does not start, stop, or replace a server. Manual refresh only; no background discovery.
-- Authorized, unauthorized, offline, bootloader and unknown states come from the ADB list. Recovery and sideload share the bootloader label. Only a valid complete observation can mark missing devices disconnected from ADB. A failed refresh preserves the last known facts, marks them unverified and blocks inspection. Rediscovery after failure or disconnect, or a changed transport ID, issues a new generation.
-- The optional `adb version` subprocess uses capped output, a separate two-second timer and cancellation. Windows assigns a suspended child to a private job before resuming it. Unix uses process groups. The runner polls both pipes without reader threads and allows 300 ms for cleanup after timeout or cancellation. Incomplete output prevents success.
-- The ADB socket uses one absolute two-second request deadline across connect, write, status, frame length, and payload reads. A slow-trickle peer regression test verifies the deadline is not reset per read.
-- The UI localizes the current Device Center in English and Arabic, persists language, switches RTL/LTR, and labels stale observation state as unverified. It has locale number/date formatters; the date formatter is not currently used by a visible date field.
-- Frontend direct dependency versions are exact and aligned to Tauri 2.13.x; both npm and Cargo lockfiles are present. Google Fonts CSP allowances have been removed.
-- Windows x64 with Rust 1.100.1 passed the focused regressions and `cargo test --locked` (24 passed), `cargo fmt --all -- --check`, `cargo check --locked --all-targets` and `npm run build` (76 matching keys and placeholders, TypeScript and Vite). Windows requires Rust 1.100+ for the main thread handle.
-- `npm run tauri -- build` produced Windows x64 MSI and NSIS bundles. Installation and upgrade were not exercised.
-- Six library dead-code warnings remain for unused error variants, `with_safe_detail`, `stderr`, `kind`, `cancel` and `safe_process_error`. The test build repeats three.
-- Linux build, package and process group behavior remain unverified. WSL enumeration requested elevation, so no Linux checks ran.
-- ADB executable provenance/hash/signature verification is not implemented. Safe errors avoid displaying captured stderr, but a general redaction system for diagnostics/export is not implemented.
+- [SPEC §5.1](SPEC.md#51-current-implementation-status) defines the implemented boundary. [Validation](docs/validation.md) records Windows, Pixel 5, upstream scrcpy and CI evidence. See [release notes](docs/release.md) for local packages.
+- The active shell uses Tauri, React, TypeScript, Rust and SQLite. Startup, manual and periodic ADB discovery preserve uncertainty. Jobs use explicit sessions and verified user-installed tools. The desktop has both language catalogs and persisted RTL/LTR switching.
+- Windows x64 checks, unsigned installers, Ubuntu Debian CI, Pixel synthetic shared-file roundtrips and WPD enumeration passed within the test record. Device coverage remains narrow.
 
 ## Research findings that shape the plan
 
@@ -41,18 +32,115 @@
 
 ## Immediate next actions
 
-1. Review the recovery generation, inherited pipe tests and absolute socket deadline in PR #1.
-2. Run the Linux prerequisite checker, build, process tests and packaging on Linux.
-3. Validate authorization, server failures, reconnects and simultaneous devices on physical devices across OEMs.
-4. Keep event-driven discovery and general diagnostics redaction as follow-up work.
+1. Complete independent review of M1 and the stacked R1 branch. Preserve history and do not merge without approval.
+2. Repeat the physical Pixel checks after reconnecting a test phone. Exercise desktop package prompts on a disposable phone, plus physical multi-device, multi-OEM, wireless, MTP and Linux desktop validation. Exercise screen controls, audio and recording with non-sensitive content.
+3. Close the [remaining roadmap gates](ROADMAP.md), including in-app MTP parity, cancellation/partial-write recovery, evidence mapping, dependency and provenance review, licensing, installation/upgrade and signing.
 
 ## Open risks
 
-- MTP access and simultaneous ADB behavior vary by OEM driver and desktop stack.
-- Manual discovery can miss reconnects with identical identifiers. An escaped Unix descendant may survive group termination.
-- Tool redistribution terms, especially scrcpy and platform tools, need release review.
-- Device coverage cannot be claimed until hardware test inventory exists.
-- Linux distro compatibility and real USB/ADB device state coverage remain unverified.
-- ADB tool lookup is not protected by a provenance, checksum, or signature verification system.
-- There is no general redaction pipeline; support-bundle/log export remains out of scope.
+Polling cannot detect every reconnect. Shared external tools can change state independently. Unix descendants may escape a process group. Native dialogs and local I/O can delay cancellation. Files and exports remain unencrypted. Keep installers private and unsigned builds out of production.
+
+## R1 development · Runtime and device access
+
+Stacked on PR #1. Added SQLite schema v1 and interrupted-job recovery, a serialized cancellable queue, generation-bound queries, tool selection and digest approval, battery/display/storage queries and explicit wireless endpoints. Discovery no longer launches an unapproved binary. Tool trust is local approval, not publisher authentication. For subsequent integration see the later validation sections.
+
+## R1 development · Desktop packaging path
+
+Added Windows NSIS and Linux Debian CI checks with a PNG conversion of the existing app icon. No binary upload or signing. Windows library tests passed 30/30 on the runtime batch, with unused-code warnings. Later runs passed both CI jobs.
+
+## R1 development · Transfer and backup engine
+
+Added shared-storage enumeration, bounded recursive plans, local picker grants, digest conflict checks, staged writes, selective backup and restore. Backups preserve selected paths relative to /sdcard. Incomplete directories lack a verified report. Three local path and integrity regressions passed on Windows. Later Pixel checks exercised the required toybox commands.
+
+## R1 development · Applications, media and diagnostics
+
+Added primary-user package queries and guarded changes, AAPT2 identity checks, supervised scrcpy, bounded logcat, explicit PNG and JSON exports, and OS file-manager launch for MTP. Package parser test passed on Windows. The desktop owns MTP copy outcomes. Android, audio, control, screen recording and wireless flows require real-device validation.
+
+## R1 development · Bilingual desktop workspace
+
+Replaced planned navigation with session-aware workspaces, confirmations, transfer previews, queue activity, tool onboarding, light/dark preferences and redacted-by-default report composition. Locale and TypeScript build checks passed before final formatting. Audit identified Vite advisories. Updated to 7.3.8 within the existing major, with zero findings on install.
+
+## R1 development · Windows and Pixel validation
+
+Verified Windows WPD enumeration, Android 14 API 34 facts, inventory, root and recursive listings, an isolated push, verified pull into a backup, manifest inspection and restore on Pixel 5. The first run exposed a retained temp-file handle after adb replaced the file. Reopening the downloaded path corrected verification. Repeated the roundtrip with cleanup. Checked scrcpy 5.0.1 archive against upstream, then observed video frames in a four-second software-renderer test with audio and control disabled. No personal data captured. Added opt-in tests and desktop SDK path discovery.
+
+## R1 development · Release safeguards
+
+Added native prompts for tool trust, package changes and conflict replacement. Guarded metadata recovery with an app-data lock and added revocation. Fixed premature ADB controls on the file page and shortened device choices. Windows release builds, 246 localized keys, 35 default tests, both opt-in hardware checks, all-target check and strict Clippy passed. Full product approval remains open.
+
+## R1 development · Dependency remediation
+
+RustSec flagged the original bundled SQLite and three unmaintained D-Bus dependencies. Pinned rusqlite 0.44.0 with libsqlite3-sys 0.41.0 and rfd 0.18.0. The repeated cargo-audit 0.23.0 scan of 403 locked dependencies reported no advisories. Regenerated the Windows/Linux and npm inventory with 391 entries. Linux desktop confirmation requires Zenity. The updated dependencies passed Windows packaging, Rust checks and both hardware tests. See [release notes](docs/release.md) for unsigned artifact digests and [notices](docs/notices.md) for the 70 outstanding license items.
+
+## R1 development · Isolated package QA
+
+The Android 14 integration job provisions a disposable AVD on hosted Ubuntu, tests signed no-code APK fixtures and limits state changes to one randomly generated user package. Windows verified fixture generation only. No package was installed on the personal Pixel. Consult the CI run for device-side results.
+
+## R1 development · CI provisioning
+
+The first disposable Android runner lacked sdkmanager on PATH. Resolve SDK utilities under ANDROID_HOME and pin checkout and setup-node to upstream v6 commits after the Node 20 runner warning.
+
+## R1 development · Emulator runner recovery
+
+Hosted SDK provisioning passed. The first headless process exited before boot. Added Linux runtime libraries, bounded CPU and memory settings, SwiftShader and boot failure reporting. The verification script still requires a live disposable emulator and fails on boot errors.
+
+## R1 development · Shared Android emulator directory
+
+The runner created an AVD that the emulator could not find. Pin ANDROID_AVD_HOME for both SDK processes and verify the INI file and emulator inventory before boot.
+
+## R1 development · Local trust, history and Android QA
+
+Added Windows cached Authenticode status, DLL and scrcpy server digests, expected upstream references, native confirmations for wireless and capture operations, Matroska header validation, SQLite v2 migration, offline backup verification, filtered history and scoped evidence in About. Legacy tool approvals require renewal. The Windows suite passed 38 tests, formatting, all-target check, strict Clippy, TypeScript, Vite, 266 translation keys and both dependency audits. Physical reruns failed the presence checks with zero devices on ADB and WPD. Reconnect a dedicated test device before repeating. The [API 34 emulator contract](https://github.com/farmcr7/4uTools/actions/runs/51976568208) passed the package lifecycle. Extended CI to run the Rust transfer and diagnostic probes on the disposable emulator.
+
+## R1 development · Android job environment
+
+The first expanded job stopped before SDK provisioning because IMAGE was scoped to the new compile step. Moved the image identifier to job scope and expanded pull request paths to include backend changes. The failure occurred before the test probe.
+
+## R1 development · Notice reconciliation and installer evidence
+
+Regenerated the 391-entry inventory and checked the 547 local documents. Mapped all 70 local notice gaps to supplemental references. The collector now detects unmapped versions. Upstream license text and parent references are review material. At this revision the maintainer grant was pending. MIT was subsequently approved. Final payload review and signing remain outstanding. Updated private installer hashes for 414b606 in docs/release.md.
+
+## R1 development · Linux emulator roundtrip and screen qualification
+
+[The expanded Android job](https://github.com/farmcr7/4uTools/actions/runs/51977738381) passed on a6d4256. A hosted Ubuntu runner exercised the Rust backend for device facts, package inventory, bounded logs, PNG capture, file browsing, transfer, backup and restore. Added a hosted-only scrcpy 5.0.1 recording test with pinned upstream checksum, explicit disposable target, no control, temporary output and decoded frame checks. No recordings are published.
+
+## R1 development · Session routing and installer tests
+
+Duplicated, zero or malformed transport IDs now invalidate the observation and preserve stale data. Recheck user package type after confirmation. A changed log selection needs new inclusion consent. Support exports can omit facts. Transfers offer fresh planning after a failure or cancellation. Added hosted Windows NSIS lifecycle and Ubuntu extracted-package startup tests. Windows passed 39 tests, formatting, all-target check, strict Clippy, TypeScript, 269 catalog keys and both installer builds. Hosted lifecycle results are recorded separately.
+
+## R1 development · Offline diagnostics and readiness guidance
+
+The desktop offers a connection report without a live device. Native capture remains restricted to an authorized session. The app now directs users to missing AAPT2, scrcpy or ADB approvals, checks the reported Android API for video and audio, handles unreported battery states and displays recording paths. Windows checks passed with 39 default Rust tests, strict Clippy, TypeScript, 273 matching translation keys, MSI and NSIS. Ubuntu emulator runs on 6429b9c and 6670ee8 produced decodable temporary video and audio streams. Initial timestamp and server shutdown warnings are recorded in docs/validation.md. No live playback or control certification.
+
+## R1 development · Installer verification and Linux display initialization
+
+Recorded installer digests for code 469008f. The local evaluation checker confirmed both hashes and lengths, npm/Cargo/Tauri versions and tracked application input consistency. No publisher signature. Ubuntu built the Debian package on 6670ee8 but its first launch check failed with GTK portal display errors. Start the session bus inside Xvfb, pass display variables to activation services and wait for both the application window and SQLite setup. The rerun determines the result.
+
+## R1 development · Windows Server NSIS lifecycle
+
+[Windows Server 2022](https://github.com/farmcr7/4uTools/actions/runs/51978851168/job/160710514748) completed NSIS installation, application launch and shutdown, same-version reinstall, relaunch and ordinary uninstall with unchanged metadata during installer actions. This does not establish MSI or Windows 10/11 upgrade behavior.
+
+## R1 development · First-party MIT grant and packaged notice
+
+The maintainer authorized MIT for 4uTools contributors. Added LICENSE with the 2026 notice, aligned npm, Cargo and Tauri metadata and embedded the same text in About. Both Windows installer definitions include LICENSE.txt. Added byte comparisons to the hosted NSIS and Debian probes. Rebuilt both unsigned local installers. Rust, Clippy, TypeScript, 275 localization keys, npm audit, RustSec, inventory and supplementary notice checks passed. The pre-license run on 406f2c4 passed both desktop probes and the disposable emulator job. Preserve the third-party review and signing gates.
+
+## R1 development · MIT evaluation package digests
+
+The private MSI and NSIS from 82bcd75 match the recorded sizes and SHA-256 digests. The evaluation check also verified version consistency, MIT declarations, copyright notice and the bundle resource map. Check the latest PR #2 CI results for the packaged license comparison. No public binaries or tags.
+
+## R1 development · Independent engineering review remediation
+
+Three independent read-only AI passes informed the session, tool, file, backup, diagnostic, screen, wireless and packaging fixes. Added read-only device comparisons, single-file portable import and expanded installer and Android probes. Windows passed 52 Rust tests with two attachment-dependent tests skipped, strict Clippy, TypeScript, 281 localization keys and both dependency audits. No authorized ADB sessions or active WPD entries at recheck. The new licensing gate rejects missing decisions as intended. Rebuild local packages and verify hosted runs before relying on them. PR approvals remain separate.
+
+## R1 development · Log privacy and review notices
+
+Suppressed common sensitive log lines before IPC and kept manual review. Added a locked review packaging command, versioned source references and installed notice comparisons. The private Windows MSI file table lists the 1,706,984-byte reference text alongside LICENSE.txt. Windows passed 53 Rust tests, strict Clippy, TypeScript, 281 localization keys and the APK build-only fixture. [Android on edee3e9](https://github.com/farmcr7/4uTools/actions/runs/51985819992) exercised the real Rust screen adapter and decoded 38 video and 237 audio frames. No physical device was available. See [R1 acceptance](docs/acceptance.md) for remaining checks.
+
+## R1 development · Windows review package evidence
+
+Checked the private a19e45c installer sizes, SHA-256 digests, notice digest and versions against docs/release.md. Ubuntu on edee3e9 built its package but failed its new lifecycle probe. MSI and NSIS lifecycle passed on edee3e9. Verify the adjusted Debian name check and the installed third-party resource comparisons on the next CI run. The acceptance list tracks blocked hardware, release and review work.
+
+## R1 development · Hosted review package gates
+
+[Desktop verification](https://github.com/farmcr7/4uTools/actions/runs/51987042945) passed Windows MSI and NSIS maintenance and the Ubuntu 24.04 Debian lifecycle on cd65d5e. All three matched the local notice SHA-256. [Android verification](https://github.com/farmcr7/4uTools/actions/runs/51987042909) passed. Keep the [acceptance checklist](docs/acceptance.md) open for the client and device matrix, security and accessibility review, license clearance, tool provenance, signing and independent PR review.
 

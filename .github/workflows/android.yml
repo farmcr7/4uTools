@@ -1,0 +1,81 @@
+name: Disposable Android integration
+on:
+  push:
+    branches: [main, 'codex/r1-device-suite']
+  pull_request:
+    paths:
+      - '.github/workflows/android.yml'
+      - 'scripts/verify-packages.mjs'
+      - 'scripts/verify-screen.sh'
+      - 'src-tauri/src/**'
+      - 'src-tauri/Cargo.*'
+permissions:
+  contents: read
+jobs:
+  package-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      IMAGE: system-images;android-34;google_apis;x86_64
+      ANDROID_AVD_HOME: ${{ github.workspace }}/.qa-avd
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - name: Provision isolated Android 14 SDK fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y acl ffmpeg libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libnss3 libgl1
+          sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+          test -c /dev/kvm
+          if [[ ! -w /dev/kvm ]]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$tools/sdkmanager" "$IMAGE" 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools' 'emulator' </dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd --name fourutoolsQA --package "$IMAGE" --device pixel_5 --path "$ANDROID_AVD_HOME/fourutoolsQA.avd"
+          test -s "$ANDROID_AVD_HOME/fourutoolsQA.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx fourutoolsQA
+      - name: Compile the real desktop backend for emulator checks
+        run: |
+          npm ci
+          npm run build
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run
+      - name: Verify packages, Rust roundtrip, diagnostics and recorded streams
+        shell: bash
+        env:
+          QA_RUNNER: ${{ runner.environment }}
+          FOURUTOOLS_TEST_EMULATOR: emulator-5584
+        run: |
+          set -euo pipefail
+          # Tool acquisition is managed by the hosted SDK. Pin bytes across this job.
+          adb="$ANDROID_HOME/platform-tools/adb"
+          export FOURUTOOLS_ADB_PATH="$adb"
+          export FOURUTOOLS_TEST_ADB_SHA256="$(sha256sum "$adb" | cut -d' ' -f1)"
+          export FOURUTOOLS_TEST_AAPT_SHA256="$(sha256sum "$ANDROID_HOME/build-tools/36.0.0/aapt2" | cut -d' ' -f1)"
+          "$adb" start-server
+          "$ANDROID_HOME/emulator/emulator" -avd fourutoolsQA -port 5584 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -memory 2048 -cores 2 >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap '"$adb" -s "$FOURUTOOLS_TEST_EMULATOR" emu kill || true' EXIT
+          for i in {1..120}; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "Emulator logs retained only on disposable runner"
+              exit 1
+            fi
+            if [[ "$("$adb" -s "$FOURUTOOLS_TEST_EMULATOR" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
+              node scripts/verify-packages.mjs
+              cargo test --locked --manifest-path src-tauri/Cargo.toml --lib android_roundtrip -- --ignored --nocapture
+              bash scripts/verify-screen.sh
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Emulator logs retained only on disposable runner"
+          echo "Emulator boot timed out"
+          exit 1
