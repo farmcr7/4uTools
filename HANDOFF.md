@@ -76,3 +76,7 @@ RustSec flagged the original bundled SQLite and three unmaintained D-Bus depende
 
 The Android 14 integration job provisions a disposable AVD on hosted Ubuntu, tests signed no-code APK fixtures and limits state changes to one randomly generated user package. Windows verified fixture generation only. No package was installed on the personal Pixel. Consult the CI run for device-side results.
 
+## R1 development · CI provisioning
+
+The first disposable Android runner lacked sdkmanager on PATH. Resolve SDK utilities under ANDROID_HOME and pin checkout and setup-node to upstream v6 commits after the Node 20 runner warning.
+
