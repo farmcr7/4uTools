@@ -1,4 +1,5 @@
 //! OS-visible portable devices are independent of ADB authorizations.
+pub mod tree;
 use crate::store::Result;
 #[tauri::command]
 pub async fn portable_count() -> Result<usize> {

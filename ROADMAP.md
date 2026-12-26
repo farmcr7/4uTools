@@ -28,7 +28,7 @@ Polling can miss changes between observations. Device commands and M2 workflows 
 
 ## Milestone 2 — File workflows and operation engine
 
-**Partial.** ADB selection, transfer plans, per-item verification, queue and SQLite history implemented. Single-file Windows virtual stream and Linux mounted MTP imports now share queued progress, cancellation between reads, size validation and local hash readback. Test real providers, object identity, folder and outbound transfers, conflicts and disconnects. The OS still owns general MTP copies.
+**Partial.** ADB selection, transfer plans, per-item verification, queue and SQLite history implemented. Native WPD and mounted GVFS browsing and recursive create-only copies now share queued checks. Test stable object identity, folder and outbound transfers, conflicts, blocked calls and disconnects on real providers.
 
 Deliver user-selected MTP/ADB transport discovery, browse/list/transfer, conflict handling, queue progress, cancellation, and actionable errors. Implement the central operation lifecycle, per-device target binding, resource locks, operation records/events, and conservative retry policy needed by transfers. Complete Windows and Linux MTP integration spikes first; choose system delegation vs a supported library based on observed device coverage.
 

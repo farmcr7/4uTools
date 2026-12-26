@@ -56,6 +56,12 @@ Diagnostics can export a connection report while the phone is unavailable. The a
 ## Review build controls
 
 - **Compare connected devices** reads facts sequentially for 2–8 authorized sessions. Select a result to switch. A reconnect invalidates its row. Cancelling a comparison job skips the rest.
-- **Import one portable file** opens a native picker. Choose a file on the phone from This PC on Windows or an MTP mount under GVFS on Linux. Pick a trusted local folder and check the destination. Unsupported virtual providers and existing destinations are refused. Use the OS file manager for folders and uploads. OS transfers have separate progress and confirmation.
+- **Import one portable file** opens a native picker. Choose a file on the phone from This PC on Windows or an MTP mount under GVFS on Linux. Pick a trusted local folder and check the destination. Unsupported virtual providers and existing destinations are refused. Use Browse portable devices for folders and uploads on supported providers. OS transfers have separate progress and confirmation.
 - Keep exactly one approved scrcpy-server or scrcpy-server.jar beside scrcpy. A timer or closing the viewer normally finalizes recording. Control disables automatic clipboard sync. Avoid manual clipboard actions or dropping files on the viewer unless you intend to transfer them. A container check alone cannot certify playback.
 - Closing the main window during queued work requests cancellation. Dismiss any native picker, wait for the queue to settle and close again.
+
+## Portable tree copies · experimental
+
+Select **Files → Browse portable devices**, then the phone and storage, independently of ADB. On Linux use an existing GIO MTP mount with the GVfs FUSE bridge. No automatic mounting. On Windows unlock and allow the WPD connection. If no writable storage appears, refresh or use the OS file manager. Use one device if labels are ambiguous.
+
+Select a file or folder to download to a new local destination. Select Keep both before copying to add a generated suffix on conflict. Otherwise conflicts stop the copy. Upload file or folder puts the selection inside a fresh 4uTools directory. Verify the endpoints in the native prompt. Byte progress resets per file and verification pass. Unsupported names, duplicate items, inaccessible objects or a provider unable to report a size, commit or readback may stop the operation. Inspect both sides after interruption, including incomplete folders. The app never automatically repeats a transfer or deletes unknown device objects.

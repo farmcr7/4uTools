@@ -1,0 +1,589 @@
+//! Device-local capabilities. No ADB identifier, URI, COM pointer or host
+//! path is ever accepted as a renderer-provided portable target.
+use super::*;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashSet,
+    fs,
+    io::{Read, Write},
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
+use uuid::Uuid;
+const LIMIT: usize = 4096;
+const DEPTH: usize = 32;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Device,
+    Storage,
+    Folder,
+    File,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Node {
+    // Private lookup key and provider-specific identity.
+    id: String,
+    identity: String,
+    name: String,
+    kind: Kind,
+    size: u64,
+    write: bool,
+}
+impl Node {
+    fn key(&self, parent: &str) -> String {
+        static SECRET: OnceLock<Uuid> = OnceLock::new();
+        let mut hash = Sha256::new();
+        hash.update(SECRET.get_or_init(Uuid::new_v4).as_bytes());
+        hash.update(format!("{parent:?}{self:?}"));
+        hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    }
+}
+struct Flow<'a> {
+    cancel: &'a CancellationToken,
+    until: Instant,
+    progress: &'a dyn Fn(usize, usize),
+}
+impl Flow<'_> {
+    fn check(&self) -> Result<()> {
+        if self.cancel.is_cancelled() {
+            Err("cancelled")
+        } else if Instant::now() >= self.until {
+            Err("timeout")
+        } else {
+            Ok(())
+        }
+    }
+    fn copy(&self, mut src: impl Read, mut dst: impl Write, size: u64) -> Result<Vec<u8>> {
+        let mut total = 0u64;
+        let mut h = Sha256::new();
+        let mut buf = [0; 65536];
+        let mut next = 0;
+        loop {
+            self.check()?;
+            let n = src.read(&mut buf).map_err(|_| "portableLost")?;
+            self.check()?;
+            if n == 0 {
+                break;
+            }
+            total = total.checked_add(n as u64).ok_or("limit")?;
+            if total > size {
+                return Err("verify");
+            }
+            dst.write_all(&buf[..n]).map_err(io_error)?;
+            h.update(&buf[..n]);
+            if total >= next || total == size {
+                (self.progress)(total as usize, size as usize);
+                next = total.saturating_add(1048576);
+            }
+        }
+        self.check()?;
+        if total != size {
+            return Err("verify");
+        }
+        Ok(h.finalize().to_vec())
+    }
+}
+fn io_error(e: std::io::Error) -> &'static str {
+    match e.kind() {
+        std::io::ErrorKind::AlreadyExists => "conflict",
+        std::io::ErrorKind::StorageFull => "storageFull",
+        std::io::ErrorKind::PermissionDenied => "restricted",
+        _ => "io",
+    }
+}
+trait Provider {
+    fn list(&mut self, parent: Option<&Node>, flow: &Flow) -> Result<Vec<Node>>;
+    fn read(&mut self, node: &Node) -> Result<Box<dyn Read>>;
+    fn mkdir(&mut self, parent: &Node, name: &str) -> Result<String>;
+    fn put(
+        &mut self,
+        parent: &Node,
+        name: &str,
+        src: &mut fs::File,
+        size: u64,
+        flow: &Flow,
+    ) -> Result<(String, Vec<u8>)>;
+}
+#[cfg(windows)]
+#[path = "wpd.rs"]
+mod native;
+#[cfg(target_os = "linux")]
+#[path = "gvfs.rs"]
+mod native;
+fn component(name: &str) -> Result<()> {
+    if name.contains('/') {
+        return Err("invalid");
+    }
+    crate::files::validate(name)
+}
+fn children(p: &mut dyn Provider, parent: Option<&Node>, flow: &Flow) -> Result<Vec<Node>> {
+    flow.check()?;
+    let items = p.list(parent, flow)?;
+    flow.check()?;
+    if items.len() > LIMIT {
+        return Err("limit");
+    }
+    let mut ids = HashSet::new();
+    for n in &items {
+        if n.id.is_empty() || n.identity.is_empty() || !ids.insert(&n.id) {
+            return Err("verify");
+        }
+        component(&n.name)?;
+    }
+    Ok(items)
+}
+fn route(
+    p: &mut dyn Provider,
+    keys: &[String],
+    flow: &Flow,
+) -> Result<(Option<Node>, String, String)> {
+    if keys.len() > DEPTH {
+        return Err("limit");
+    }
+    let mut parent = None;
+    let mut key = String::new();
+    let mut names = vec![];
+    for target in keys {
+        if target.len() != 64 {
+            return Err("invalid");
+        }
+        let next = children(p, parent.as_ref(), flow)?
+            .into_iter()
+            .find(|n| n.key(&key) == *target)
+            .ok_or("portableLost")?;
+        names.push(next.name.clone());
+        if names.len() > 2 {
+            crate::files::validate(&names[2..].join("/"))?;
+        }
+        key = target.clone();
+        parent = Some(next);
+    }
+    Ok((parent, key, names.join("/")))
+}
+fn fresh(p: &mut dyn Provider, parent: &Node, item: &Node, flow: &Flow) -> Result<()> {
+    if children(p, Some(parent), flow)?.contains(item) {
+        Ok(())
+    } else {
+        Err("portableLost")
+    }
+}
+fn created(
+    p: &mut dyn Provider,
+    parent: &Node,
+    id: &str,
+    name: &str,
+    kind: Kind,
+    size: u64,
+    flow: &Flow,
+) -> Result<Node> {
+    let found = children(p, Some(parent), flow)?;
+    let mut matching = found
+        .into_iter()
+        .filter(|n| n.name.eq_ignore_ascii_case(name));
+    let obj = matching.next().ok_or("verify")?;
+    if matching.next().is_some()
+        || obj.id != id
+        || obj.name != name
+        || obj.kind != kind
+        || obj.size != size
+    {
+        return Err("verify");
+    }
+    Ok(obj)
+}
+fn consume(left: &mut usize, depth: usize, flow: &Flow) -> Result<()> {
+    flow.check()?;
+    if *left == 0 || depth > DEPTH {
+        return Err("limit");
+    }
+    *left -= 1;
+    Ok(())
+}
+struct Batch<'a, 'b> {
+    provider: &'a mut dyn Provider,
+    flow: &'a Flow<'b>,
+    left: usize,
+}
+impl Batch<'_, '_> {
+    fn download(
+        &mut self,
+        parent: &Node,
+        n: &Node,
+        dest: &Path,
+        rel: &str,
+        depth: usize,
+    ) -> Result<()> {
+        consume(&mut self.left, depth, self.flow)?;
+        let path = crate::files::safe_local(dest, rel)?;
+        fresh(self.provider, parent, n, self.flow)?;
+        match n.kind {
+            Kind::Folder => {
+                let entries = children(self.provider, Some(n), self.flow)?;
+                let mut names = HashSet::new();
+                for child in &entries {
+                    if !names.insert(child.name.to_lowercase()) {
+                        return Err("conflict");
+                    }
+                    crate::files::validate(&format!("{rel}/{}", child.name))?;
+                }
+                fs::create_dir(&path).map_err(io_error)?;
+                for child in &entries {
+                    self.download(n, child, dest, &format!("{rel}/{}", child.name), depth + 1)?;
+                }
+                let now = children(self.provider, Some(n), self.flow)?;
+                if now.len() != entries.len() || !now.iter().all(|node| entries.contains(node)) {
+                    return Err("portableLost");
+                }
+                fresh(self.provider, parent, n, self.flow)
+            }
+            Kind::File => {
+                use std::io::Seek;
+                let mut staged = tempfile::NamedTempFile::new_in(path.parent().ok_or("invalid")?)
+                    .map_err(io_error)?;
+                let h = self
+                    .flow
+                    .copy(self.provider.read(n)?, &mut staged, n.size)?;
+                staged.as_file().sync_all().map_err(io_error)?;
+                staged.rewind().map_err(io_error)?;
+                if self.flow.copy(&mut staged, std::io::sink(), n.size)? != h {
+                    return Err("verify");
+                }
+                fresh(self.provider, parent, n, self.flow)?;
+                if crate::files::safe_local(dest, rel)? != path {
+                    return Err("restricted");
+                }
+                self.flow.check()?;
+                staged
+                    .persist_noclobber(path)
+                    .map_err(|e| io_error(e.error))?;
+                Ok(())
+            }
+            _ => Err("unsupported"),
+        }
+    }
+    fn upload(&mut self, parent: &Node, base: &Path, rel: &str, depth: usize) -> Result<()> {
+        consume(&mut self.left, depth, self.flow)?;
+        if !parent.write {
+            return Err("restricted");
+        }
+        let path = crate::files::safe_local(base, rel)?;
+        let name = rel.rsplit('/').next().ok_or("invalid")?;
+        if children(self.provider, Some(parent), self.flow)?
+            .iter()
+            .any(|n| n.name.to_lowercase() == name.to_lowercase())
+        {
+            return Err("conflict");
+        }
+        if path.is_dir() {
+            let id = self.provider.mkdir(parent, name)?;
+            let dir = created(self.provider, parent, &id, name, Kind::Folder, 0, self.flow)?;
+            let list = local_children(&path, self.flow)?;
+            for sub in &list {
+                self.upload(&dir, base, &format!("{rel}/{sub}"), depth + 1)?;
+            }
+            if list != local_children(&path, self.flow)? {
+                return Err("conflict");
+            }
+            fresh(self.provider, parent, &dir, self.flow)
+        } else {
+            let mut input = crate::tools::open_regular(&path)?;
+            let size = input.metadata().map_err(io_error)?.len();
+            let (id, hash) = self
+                .provider
+                .put(parent, name, &mut input, size, self.flow)?;
+            let node = created(
+                self.provider,
+                parent,
+                &id,
+                name,
+                Kind::File,
+                size,
+                self.flow,
+            )?;
+            let readback = self
+                .flow
+                .copy(self.provider.read(&node)?, std::io::sink(), size)?;
+            if hash != readback
+                || hash
+                    != self.flow.copy(
+                        crate::tools::open_regular(&crate::files::safe_local(base, rel)?)?,
+                        std::io::sink(),
+                        size,
+                    )?
+            {
+                return Err("verify");
+            }
+            fresh(self.provider, parent, &node, self.flow)
+        }
+    }
+}
+fn local_children(dir: &Path, flow: &Flow) -> Result<Vec<String>> {
+    let mut names = vec![];
+    for entry in fs::read_dir(dir).map_err(io_error)? {
+        flow.check()?;
+        let name = entry
+            .map_err(io_error)?
+            .file_name()
+            .into_string()
+            .map_err(|_| "invalid")?;
+        component(&name)?;
+        names.push(name);
+        if names.len() > LIMIT {
+            return Err("limit");
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+pub fn workflow(j: &Job) -> Result<Value> {
+    let flow = Flow {
+        cancel: &j.cancel,
+        until: Instant::now() + Duration::from_secs(3600),
+        progress: &|a, b| j.progress(a, b),
+    };
+    let keys: Vec<String> =
+        serde_json::from_value(j.request.data["keys"].clone()).map_err(|_| "invalid")?;
+    let mut p = native::Backend::new()?;
+    let (selected, key, label) = route(&mut p, &keys, &flow)?;
+    let action = j.request.kind.as_str();
+    if action == "portableBrowse" {
+        if selected.as_ref().is_some_and(|n| n.kind == Kind::File) {
+            return Err("invalid");
+        }
+        let list = children(&mut p, selected.as_ref(), &flow)?;
+        let rows:Vec<_>=list.iter().map(|n|json!({"key":n.key(&key),"name":n.name,"dir":n.kind!=Kind::File,"size":n.size,"copy":matches!(n.kind,Kind::Folder|Kind::File)})).collect();
+        return Ok(json!({"rows":rows,"write":selected.is_some_and(|n|n.write)}));
+    }
+    j.request.confirm()?;
+    let chosen = selected.ok_or("invalid")?;
+    let mut batch = Batch {
+        provider: &mut p,
+        flow: &flow,
+        left: LIMIT,
+    };
+    let destination = if action == "portableGet" {
+        if keys.len() < 3 || !matches!(chosen.kind, Kind::Folder | Kind::File) {
+            return Err("restricted");
+        }
+        let local = rfd::FileDialog::new().pick_folder().ok_or("cancelled")?;
+        native::local_only(&local)?;
+        let mut name = chosen.name.clone();
+        let path = crate::files::safe_local(&local, &name)?;
+        if path.try_exists().map_err(io_error)? {
+            if !j.request.flag("keepBoth") {
+                return Err("conflict");
+            }
+            name = crate::files::sibling(&name, &Uuid::new_v4().to_string())?;
+        }
+        let dest = crate::files::safe_local(&local, &name)?;
+        flow.check()?;
+        crate::native_confirm(
+            j.db,
+            action,
+            "portableTreeWarn",
+            &format!("{label}\n{}", dest.display()),
+        )?;
+        let (parent, _, _) = route(batch.provider, &keys[..keys.len() - 1], &flow)?;
+        batch.download(&parent.ok_or("invalid")?, &chosen, &local, &name, 1)?;
+        dest.to_str().ok_or("invalid")?.to_owned()
+    } else {
+        if !chosen.write || keys.len() < 2 {
+            return Err("restricted");
+        }
+        let picker = rfd::FileDialog::new();
+        let local = match action {
+            "portablePut" => picker.pick_file(),
+            "portableFolder" => picker.pick_folder(),
+            _ => return Err("invalid"),
+        }
+        .ok_or("cancelled")?;
+        native::local_only(&local)?;
+        let base = local.parent().ok_or("invalid")?;
+        let name = local
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or("invalid")?;
+        component(name)?;
+        let private = format!("4uTools-{}", Uuid::new_v4());
+        flow.check()?;
+        crate::native_confirm(
+            j.db,
+            action,
+            "portableTreeWarn",
+            &format!("{}\n{label}/{private}/{name}", local.display()),
+        )?;
+        route(batch.provider, &keys, &flow)?;
+        let checked = crate::files::safe_local(base, name)?;
+        if checked.is_dir() != (action == "portableFolder") {
+            return Err("invalid");
+        }
+        flow.check()?;
+        let id = batch.provider.mkdir(&chosen, &private)?;
+        let dir = created(
+            batch.provider,
+            &chosen,
+            &id,
+            &private,
+            Kind::Folder,
+            0,
+            &flow,
+        )?;
+        batch.upload(&dir, base, name, 1)?;
+        fresh(batch.provider, &chosen, &dir, &flow)?;
+        format!("{label}/{private}/{name}")
+    };
+    Ok(json!({"count":LIMIT-batch.left,"destination":destination}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+    #[derive(Default)]
+    struct Fake {
+        objects: BTreeMap<String, (Node, Vec<u8>)>,
+        lost: bool,
+        corrupt: bool,
+        short: bool,
+    }
+    impl Fake {
+        fn add(&mut self, path: &str, kind: Kind, bytes: &[u8]) -> Node {
+            let n = Node {
+                id: path.into(),
+                identity: Uuid::new_v4().to_string(),
+                name: path.rsplit('/').next().unwrap().into(),
+                size: bytes.len() as u64,
+                kind,
+                write: kind != Kind::File,
+            };
+            self.objects
+                .insert(path.into(), (n.clone(), bytes.to_vec()));
+            n
+        }
+    }
+    impl Provider for Fake {
+        fn list(&mut self, parent: Option<&Node>, _: &Flow) -> Result<Vec<Node>> {
+            if self.lost {
+                return Err("portableLost");
+            }
+            Ok(self
+                .objects
+                .values()
+                .filter(|(n, _)| {
+                    n.id.rsplit_once('/').map(|v| v.0) == parent.map(|p| p.id.as_str())
+                })
+                .map(|(n, _)| n.clone())
+                .collect())
+        }
+        fn read(&mut self, n: &Node) -> Result<Box<dyn Read>> {
+            let mut b = self.objects.get(&n.id).ok_or("portableLost")?.1.clone();
+            if self.short {
+                b.pop();
+            }
+            if self.corrupt && !b.is_empty() {
+                b[0] ^= 1;
+            }
+            Ok(Box::new(std::io::Cursor::new(b)))
+        }
+        fn mkdir(&mut self, p: &Node, name: &str) -> Result<String> {
+            Ok(self.add(&format!("{}/{name}", p.id), Kind::Folder, &[]).id)
+        }
+        fn put(
+            &mut self,
+            p: &Node,
+            name: &str,
+            src: &mut fs::File,
+            size: u64,
+            f: &Flow,
+        ) -> Result<(String, Vec<u8>)> {
+            let mut b = vec![];
+            let hash = f.copy(src, &mut b, size)?;
+            Ok((
+                self.add(&format!("{}/{name}", p.id), Kind::File, &b).id,
+                hash,
+            ))
+        }
+    }
+    fn flow(c: &CancellationToken) -> Flow<'_> {
+        Flow {
+            cancel: c,
+            progress: &|_, _| {},
+            until: Instant::now() + Duration::from_secs(5),
+        }
+    }
+    #[test]
+    fn opaque_selection_rejects_replaced_or_missing_device() {
+        let mut p = Fake::default();
+        let c = CancellationToken::default();
+        let f = flow(&c);
+        let dev = p.add("one", Kind::Device, &[]);
+        let key = vec![dev.key("")];
+        assert!(route(&mut p, &key, &f).is_ok());
+        p.add("one", Kind::Device, &[]);
+        assert_eq!(route(&mut p, &key, &f), Err("portableLost"));
+        p.lost = true;
+        assert_eq!(children(&mut p, None, &f), Err("portableLost"));
+        assert!(component("../x").is_err());
+    }
+    #[test]
+    fn folder_roundtrip_conflicts_short_stream_and_corrupt_readback() {
+        let mut p = Fake::default();
+        let c = CancellationToken::default();
+        let f = flow(&c);
+        let storage = p.add("store", Kind::Storage, &[]);
+        let local = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().unwrap();
+        fs::create_dir(local.path().join("folder")).unwrap();
+        fs::write(local.path().join("folder/ملف"), b"data").unwrap();
+        let upload = |p: &mut Fake| {
+            Batch {
+                provider: p,
+                flow: &f,
+                left: LIMIT,
+            }
+            .upload(&storage, local.path(), "folder", 1)
+        };
+        upload(&mut p).unwrap();
+        assert_eq!(upload(&mut p), Err("conflict"));
+        let folder = p.objects["store/folder"].0.clone();
+        let download = |p: &mut Fake, rel: &str| {
+            Batch {
+                provider: p,
+                flow: &f,
+                left: LIMIT,
+            }
+            .download(&storage, &folder, dest.path(), rel, 1)
+        };
+        download(&mut p, "copy").unwrap();
+        assert_eq!(fs::read(dest.path().join("copy/ملف")).unwrap(), b"data");
+        assert_eq!(download(&mut p, "copy"), Err("conflict"));
+        p.short = true;
+        assert_eq!(download(&mut p, "partial"), Err("verify"));
+        assert!(!dest.path().join("partial/ملف").exists());
+        p.short = false;
+        p.corrupt = true;
+        fs::write(local.path().join("new"), b"data").unwrap();
+        assert_eq!(
+            Batch {
+                provider: &mut p,
+                flow: &f,
+                left: LIMIT
+            }
+            .upload(&storage, local.path(), "new", 1),
+            Err("verify")
+        );
+    }
+    #[test]
+    fn stop_after_last_chunk_and_refuse_expired_provider() {
+        let c = CancellationToken::default();
+        let mut f = flow(&c);
+        f.until = Instant::now();
+        assert_eq!(f.copy(&b"data"[..], std::io::sink(), 4), Err("timeout"));
+        let cancel = |_, _| c.cancel();
+        let f = Flow {
+            progress: &cancel,
+            ..flow(&c)
+        };
+        assert_eq!(f.copy(&b"data"[..], std::io::sink(), 4), Err("cancelled"));
+    }
+}

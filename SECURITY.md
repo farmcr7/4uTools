@@ -96,3 +96,5 @@ Report vulnerabilities privately through the repository’s configured security 
 
 Private review builds remap Rust source paths and reject literal local home and workspace paths in the executable. This does not inspect every compressed string, debug record or nested installer resource. Never distribute build directories, intermediate payloads or symbols. Inspect installed bytes independently. Success for a published screenshot or recording is decided at publication. Cancellation arriving afterwards cannot retract a file. Verify destination access and private storage before capture.
 
+MTP keys are scoped to one application process, independent of ADB. Never infer device identity from a model label. Use trusted host folders and one phone if ambiguous. Treat provider results and filenames as untrusted. A lost commit acknowledgment, partial device file or committed prefix needs operator inspection. No rollback or blind cleanup is attempted.
+

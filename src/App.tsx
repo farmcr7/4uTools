@@ -218,6 +218,10 @@ export default function App() {
       "inspectRecording",
       "inspectBackup",
       "portableImport",
+      "portableBrowse",
+      "portableGet",
+      "portablePut",
+      "portableFolder",
     ].includes(kind);
     fail("");
     notify("");

@@ -10,7 +10,7 @@ Current release decision is blocked. Run the [lab matrix](docs/qualification.md)
 - Windows is the primary target; Linux remains in the shared design and CI plan; macOS is deferred.
 - Tauri 2 + React/TypeScript UI and Rust application core are the selected baseline.
 - Official Android Platform Tools are the initial ADB/Fastboot integration; scrcpy is the screen engine.
-- MTP is an OS-sensitive integration: use WPD and GVFS counts, queued single-file import with a native picker and desktop delegation for other copies.
+- MTP is an OS-sensitive integration: use queued WPD and GVFS tree operations plus native single-file and desktop alternatives.
 - R1 includes device overview, transfers, conservative app workflows, screen control, diagnostics, and guided wireless debugging.
 - R1 also includes selective backup/restore of user-selected accessible files, not private app data or full-device state.
 - English/Arabic resource localization, persisted language choice, RTL direction, locale-aware number/date formatting, and missing/extra translation key checks are implemented in the current branch.
@@ -169,4 +169,8 @@ Both Windows jobs on 8f9e01b rejected a comparison against the restored unbundle
 ## R1 development · Windows verifier syntax check
 
 Removed a duplicate script block introduced in 6373d25 while editing the payload hash guard. PowerShell parsing passed and the net verifier diff against 8f9e01b now only changes the expected digest source and validates its shape. No application or payload changes.
+
+## R1 development · Portable provider implementation
+
+Added an experimental shared WPD and mounted GVFS browser and recursive create-only transfer path. Windows locked Clippy passed and five portable tests passed with one hardware skip. Fake provider cases include short reads, corrupt readback, replacement, cancellation, timeout, folder roundtrip and conflicts. Physical Windows and Linux storage behavior remains blocked.
 

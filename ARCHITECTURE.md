@@ -11,7 +11,7 @@
 | Core | Rust | Safe process management, concurrency, filesystem handling, shared platform abstractions |
 | Android transport | ADB server smart-socket client for read-only discovery in M1; official Android SDK Platform Tools for device operations | Discovery can query an existing server without taking ownership or triggering the official client’s version-mismatch server replacement behavior |
 | Screen control | Upstream scrcpy executable and its server, invoked through an integration adapter | Proven low-latency solution; do not fork or reimplement its protocol in R1 |
-| File transfer | Windows WPD enumeration, Linux GVFS mounts and system-managed MTP first. Evaluate an object adapter for queue parity | Respect existing drivers/OS device ownership and avoid privileged USB-driver replacement |
+| File transfer | Windows WPD COM and Linux GVFS FUSE adapters behind a shared provider, plus native picker and system fallback | Respect existing drivers/OS device ownership and avoid privileged USB-driver replacement |
 | Persistence | SQLite for settings, device aliases, operation metadata, and history; no copied personal data by default | Local, transactional, migration-friendly state without mandatory cloud |
 | Updates | Signed application/dependency manifests, staged rollout and rollback-capable app update strategy | Tool binaries have high device-control impact |
 
@@ -144,4 +144,10 @@ Screen Studio writes an adjacent temporary MKV. Publication requires successful 
 The private packaging path includes both first-party and runtime notices. See [native decisions](docs/licenses/native.json) and [release evidence](docs/release.md). Upgrade fixtures vary packaging metadata with the same executable. They cannot exercise old application logic.
 
 Conflict confirmations sample the resolved source and destination pairs, excluding skipped files. Both file and directory destinations are checked before any writes. Final device checks belong inside the transfer or media handler for committed output. Read-only operations still revalidate before returning. For recordings, perform the potentially blocking refresh before the final staging-file checks, then a cached generation and cancellation guard immediately before no-replace publication.
+
+## Portable storage
+
+The portable tree service accepts only a chain of process-scoped opaque object keys. It reconstructs the chain by enumerating each ancestor. No raw device locator is sent to React. A synchronous job retains one Windows COM apartment. [WPD object creation](https://learn.microsoft.com/en-us/windows/win32/api/portabledeviceapi/nf-portabledeviceapi-iportabledevicecontent-createobjectwithpropertiesanddata) requires an explicit stream commit and returned object ID. Storage must advertise write access. Linux uses the [GVfs](https://wiki.gnome.org/Projects/gvfs/doc) FUSE view of mounted mtp: roots with canonical path, mount, device and inode checks. This avoids launching shell commands or competing for USB ownership. Other GIO URI providers and direct USB drivers are outside this adapter.
+
+Create-only uploads use a fresh wrapper. Each file is read back and hashed against both the transmitted bytes and reopened source. Downloads publish verified local staging files without replacement. Budgets are 4,096 entries, 32 levels and a cooperative one-hour deadline. Time waiting inside a provider or picker is not preemptible. A provider reusing IDs or reporting stale cached data can defeat observation. No session continuity guarantee across invisible disconnects.
 

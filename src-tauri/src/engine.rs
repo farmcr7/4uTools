@@ -174,6 +174,12 @@ impl Job<'_> {
     }
     fn perform(&self) -> Result<Value> {
         let k = self.request.kind.as_str();
+        if matches!(
+            k,
+            "portableBrowse" | "portableGet" | "portablePut" | "portableFolder"
+        ) {
+            return crate::portable::tree::workflow(self);
+        }
         if k == "portableImport" {
             self.request.confirm()?;
             return crate::portable::import(self);
@@ -208,6 +214,10 @@ impl Job<'_> {
             kind,
             "plan"
                 | "portableImport"
+                | "portableBrowse"
+                | "portableGet"
+                | "portablePut"
+                | "portableFolder"
                 | "inspectRecording"
                 | "inspectBackup"
                 | "browse"
@@ -279,6 +289,10 @@ fn finish(kind: &str, value: Value, verify: impl FnOnce() -> Result<()>) -> Resu
             kind,
             "apply"
                 | "portableImport"
+                | "portableBrowse"
+                | "portableGet"
+                | "portablePut"
+                | "portableFolder"
                 | "inspectRecording"
                 | "inspectBackup"
                 | "pair"

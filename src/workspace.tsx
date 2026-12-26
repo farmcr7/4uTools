@@ -120,13 +120,54 @@ export function NeedDevice() {
     </section>
   );
 }
+type PortableEntry = {
+  name: string;
+  key: string;
+  dir: boolean;
+  copy: boolean;
+  size: number;
+};
+type PortablePage = { rows: PortableEntry[]; write: boolean };
 export function Mtp() {
   const { l, call, locale, run } = useWorkspace();
   const [destination, setDestination] = useState("");
   const [pending, setPending] = useState(false);
   const [count, setCount] = useState<number>();
+  const [page, setList] = useState<PortablePage>();
+  const [trail, setTrail] = useState<PortableEntry[]>([]);
+  const [keepBoth, keep] = useState(false);
+  async function browse(next: PortableEntry[]) {
+    setPending(true);
+    try {
+      const data = await run<PortablePage>("portableBrowse", {
+        keys: next.map((n) => n.key),
+      });
+      setList(data);
+      setTrail(data ? next : []);
+    } finally {
+      setPending(false);
+    }
+  }
+  async function transfer(action: string, next = trail) {
+    setPending(true);
+    setDestination("");
+    try {
+      const result = await run<{ destination: string }>(
+        action,
+        { keys: next.map((n) => n.key), keepBoth },
+        l("portableTreeWarn"),
+      );
+      if (result) setDestination(result.destination);
+      else {
+        setList(undefined);
+        setTrail([]);
+      }
+    } finally {
+      setPending(false);
+    }
+  }
   return (
-    <section className="split">
+    <section aria-busy={pending}>
       <div>
         <h2>USB · MTP</h2>
         <p>{l("mtpHelp")}</p>
@@ -161,7 +202,81 @@ export function Mtp() {
           {l("portableImport")}
         </button>
         <button onClick={() => call("open_mtp")}>{l("mtp")}</button>
+        <button disabled={pending} onClick={() => browse([])}>
+          {l("portableBrowse")}
+        </button>
       </div>
+      {pending && <p role="status">{l("running")}</p>}
+      {page && (
+        <>
+          <p>{l("portableTreeWarn")}</p>
+          <div className="actions">
+            <button
+              disabled={pending || !trail.length}
+              onClick={() => browse(trail.slice(0, -1))}
+            >
+              {l("portableUp")}
+            </button>
+            <button disabled={pending} onClick={() => browse(trail)}>
+              {l("portableRefresh")}
+            </button>
+            <bdi>{trail.map((n) => n.name).join(" / ")}</bdi>
+          </div>
+          {trail.length >= 2 &&
+            (page.write ? (
+              <div className="actions">
+                {["portablePut", "portableFolder"].map((k) => (
+                  <button
+                    key={k}
+                    disabled={pending}
+                    onClick={() => transfer(k)}
+                  >
+                    {l(k)}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p>{l("portableRead")}</p>
+            ))}
+          {page.rows.some((n) => n.copy) && (
+            <label>
+              <input
+                type="checkbox"
+                checked={keepBoth}
+                disabled={pending}
+                onChange={(e) => keep(e.target.checked)}
+              />
+              {l("portableKeep")}
+            </label>
+          )}
+          {!page.rows.length && <p role="status">{l("portableEmpty")}</p>}
+          {page.rows.map((n) => (
+            <div key={n.key} className="row split">
+              {n.dir ? (
+                <button
+                  disabled={pending}
+                  onClick={() => browse([...trail, n])}
+                >
+                  <bdi>{n.name}</bdi>
+                </button>
+              ) : (
+                <span>
+                  <bdi>{n.name}</bdi> · {formatNumber(locale, n.size)} B
+                </span>
+              )}
+              {n.copy && (
+                <button
+                  disabled={pending}
+                  aria-label={l("portableGet") + " " + n.name}
+                  onClick={() => transfer("portableGet", [...trail, n])}
+                >
+                  {l("portableGet")}
+                </button>
+              )}
+            </div>
+          ))}
+        </>
+      )}
     </section>
   );
 }

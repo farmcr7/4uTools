@@ -194,3 +194,7 @@ Both Windows jobs on 8f9e01b rejected a comparison against the restored unbundle
 
 Removed a duplicate script block introduced in 6373d25 while editing the payload hash guard. PowerShell parsing passed and the net verifier diff against 8f9e01b now only changes the expected digest source and validates its shape. No application or payload changes.
 
+## R1 development · Portable provider implementation
+
+Added an experimental shared WPD and mounted GVFS browser and recursive create-only transfer path. Windows locked Clippy passed and five portable tests passed with one hardware skip. Fake provider cases include short reads, corrupt readback, replacement, cancellation, timeout, folder roundtrip and conflicts. Physical Windows and Linux storage behavior remains blocked.
+
