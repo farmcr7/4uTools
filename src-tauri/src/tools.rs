@@ -91,7 +91,9 @@ pub fn open_regular(path: &Path) -> Result<std::fs::File> {
     Ok(f)
 }
 pub fn digest(path: &Path, c: &CancellationToken) -> Result<String> {
-    let mut f = open_regular(path)?;
+    digest_file(open_regular(path)?, c)
+}
+pub fn digest_file(mut f: std::fs::File, c: &CancellationToken) -> Result<String> {
     let mut h = Sha256::new();
     let mut buf = [0; 65536];
     loop {

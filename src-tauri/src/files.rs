@@ -715,6 +715,46 @@ fn resolve_conflicts(plan: &mut Plan, policy: &str) -> Result<usize> {
     }
     Ok(before - plan.items.len())
 }
+fn confirmation_examples(plan: &Plan, down: bool) -> Result<String> {
+    let mut text = format!("{}\n{}", plan.root.display(), plan.items.len());
+    for item in plan.items.iter().take(6) {
+        let local = string(&item.local)?;
+        let (from, to) = if down {
+            (item.remote.as_str(), local)
+        } else {
+            (local, item.remote.as_str())
+        };
+        text.push_str(&format!("\n{from} → {to}"));
+    }
+    if plan.items.len() > 6 {
+        text.push_str("\n…");
+    }
+    Ok(text)
+}
+fn local_directory(path: &Path) -> Result<()> {
+    if path.try_exists().map_err(|_| "io")? && !path.is_dir() {
+        return Err("conflict");
+    }
+    Ok(())
+}
+fn remote_directory(j: &Job, path: &str) -> Result<()> {
+    j.guard_path(path)?;
+    let q = quote(path);
+    if j.shell(&format!("if [ ! -e {q} ] || [ -d {q} ]; then echo ok; fi"))? != "ok" {
+        return Err("conflict");
+    }
+    Ok(())
+}
+fn check_download(root: &Path, item: &Item, c: &CancellationToken) -> Result<()> {
+    let p = safe_local(root, &item.entry.path)?;
+    if item.entry.dir {
+        return local_directory(&p);
+    }
+    if local_hash(&p, c)? != item.prior {
+        return Err("conflict");
+    }
+    Ok(())
+}
 pub fn workflow(j: &Job) -> Result<Value> {
     let req = &j.request;
     let plans = j.plans;
@@ -733,9 +773,15 @@ pub fn workflow(j: &Job) -> Result<Value> {
         } else {
             req.field("policy")?
         };
-        let first = plan.items.first().ok_or("invalid")?.remote.clone();
+        if plan.items.is_empty() {
+            return Err("invalid");
+        }
         let skipped = resolve_conflicts(&mut plan, policy)?;
-        let mut detail = format!("{}\n{}\n{}", plan.root.display(), first, plan.items.len());
+        if plan.items.is_empty() {
+            j.refresh()?;
+            return Ok(json!({"count":0,"skipped":skipped}));
+        }
+        let mut detail = confirmation_examples(&plan, down)?;
         if !indices.is_empty() {
             let words = crate::catalog(j.db)?;
             detail.push_str(&format!(
@@ -743,7 +789,7 @@ pub fn workflow(j: &Job) -> Result<Value> {
                 words[policy].as_str().ok_or("internal")?,
                 indices.len()
             ));
-            if policy != "skipExisting" {
+            if policy != "skipExisting" && indices.iter().any(|&i| i >= 6) {
                 for &index in indices.iter().take(6) {
                     let item = &plan.items[index];
                     detail.push('\n');
@@ -763,15 +809,12 @@ pub fn workflow(j: &Job) -> Result<Value> {
         // each item at publication to limit races with external writers.
         for item in &plan.items {
             j.check()?;
-            if !item.entry.dir {
-                let prior = if down {
-                    local_hash(&safe_local(&plan.root, &item.entry.path)?, &j.cancel)?
-                } else {
-                    j.remote_hash(&item.remote)?
-                };
-                if prior != item.prior {
-                    return Err("conflict");
-                }
+            if down {
+                check_download(&plan.root, item, &j.cancel)?;
+            } else if item.entry.dir {
+                remote_directory(j, &item.remote)?;
+            } else if j.remote_hash(&item.remote)? != item.prior {
+                return Err("conflict");
             }
         }
         let mut out = apply(j, plan)?;
@@ -865,15 +908,9 @@ pub fn workflow(j: &Job) -> Result<Value> {
         };
         let prior = if e.dir {
             if down {
-                if local.try_exists().map_err(|_| "io")? && !local.is_dir() {
-                    return Err("conflict");
-                }
+                local_directory(&local)?;
             } else {
-                j.guard_path(&device)?;
-                let q = quote(&device);
-                if j.shell(&format!("if [ ! -e {q} ] || [ -d {q} ]; then echo ok; fi"))? != "ok" {
-                    return Err("conflict");
-                }
+                remote_directory(j, &device)?;
             }
             None
         } else if down {
@@ -1076,6 +1113,19 @@ mod tests {
         let mut skip = plan("push");
         assert_eq!(resolve_conflicts(&mut skip, "skipExisting"), Ok(1));
         assert!(skip.items.is_empty());
+        assert!(!confirmation_examples(&skip, false)
+            .unwrap()
+            .contains("a.jpg"));
+        let mut mixed = plan("restore");
+        let mut extra = plan("restore").items.remove(0);
+        extra.remote = "/sdcard/Download/other.txt".into();
+        extra.local = d.path().join("other.txt");
+        extra.entry.path = "other.txt".into();
+        extra.prior = None;
+        mixed.items.push(extra);
+        assert_eq!(resolve_conflicts(&mut mixed, "skipExisting"), Ok(1));
+        let detail = confirmation_examples(&mixed, false).unwrap();
+        assert!(detail.contains("/sdcard/Download/other.txt") && !detail.contains("a.jpg"));
         let mut replace = plan("push");
         resolve_conflicts(&mut replace, "overwrite").unwrap();
         assert_eq!(replace.items[0].prior.as_deref(), Some("old"));
@@ -1092,6 +1142,36 @@ mod tests {
             sibling("dir/.file", "12345678").unwrap(),
             "dir/.file-12345678"
         );
+    }
+    #[test]
+    fn directory_drift_blocks_download_before_any_overwrite() {
+        let d = tempfile::tempdir().unwrap();
+        let c = CancellationToken::default();
+        let prior = d.path().join("prior");
+        fs::write(&prior, b"original").unwrap();
+        let mut items = Vec::new();
+        for (path, dir) in [("prior", false), ("folder", true)] {
+            let local = d.path().join(path);
+            items.push(Item {
+                prior: local_hash(&local, &c).unwrap(),
+                local,
+                remote: format!("/sdcard/{path}"),
+                entry: Entry {
+                    dir,
+                    path: path.into(),
+                    size: 0,
+                    sha256: String::new(),
+                },
+            });
+        }
+        fs::write(d.path().join("folder"), b"occupied").unwrap();
+        assert_eq!(
+            items
+                .iter()
+                .try_for_each(|i| check_download(d.path(), i, &c)),
+            Err("conflict")
+        );
+        assert_eq!(fs::read(prior).unwrap(), b"original");
     }
     #[test]
     fn incomplete_corrupt_and_modified_backups_fail() {

@@ -252,19 +252,10 @@ impl Job<'_> {
         let result = lease.wait(&self.cancel).and_then(|_| {
             update("running", None, None)?;
             let value = self.perform()?;
-            if !matches!(
-                kind,
-                "portableImport"
-                    | "inspectRecording"
-                    | "inspectBackup"
-                    | "pair"
-                    | "connect"
-                    | "disconnect"
-            ) {
+            finish(kind, value, || {
                 update("verifying", None, None)?;
-                self.refresh()?;
-            }
-            Ok(value)
+                self.refresh().map(drop)
+            })
         });
         update(
             match result {
@@ -279,9 +270,47 @@ impl Job<'_> {
         result
     }
 }
+// A file published after its final guard must remain visible to the caller
+// even if a disconnect or cancellation arrives immediately afterwards.
+fn finish(kind: &str, value: Value, verify: impl FnOnce() -> Result<()>) -> Result<Value> {
+    let published = matches!(kind, "screenshot" | "mirror") && value.is_string();
+    if !published
+        && !matches!(
+            kind,
+            "apply"
+                | "portableImport"
+                | "inspectRecording"
+                | "inspectBackup"
+                | "pair"
+                | "connect"
+                | "disconnect"
+        )
+    {
+        verify()?;
+    }
+    Ok(value)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn late_disconnect_cannot_hide_published_results() {
+        for error in ["cancelled", "stale"] {
+            for kind in ["screenshot", "mirror"] {
+                assert_eq!(
+                    finish(kind, json!("saved"), || Err(error)),
+                    Ok(json!("saved"))
+                );
+            }
+            assert_eq!(
+                finish("apply", json!({"count":1}), || Err(error)),
+                Ok(json!({"count":1}))
+            );
+            for kind in ["mirror", "facts", "logs"] {
+                assert_eq!(finish(kind, Value::Null, || Err(error)), Err(error));
+            }
+        }
+    }
     #[test]
     fn close_cancels_waiters_during_maintenance_without_locking_ipc() {
         let q = Queue::default();

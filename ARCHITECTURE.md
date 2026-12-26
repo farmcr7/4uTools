@@ -143,3 +143,5 @@ Screen Studio writes an adjacent temporary MKV. Publication requires successful 
 
 The private packaging path includes both first-party and runtime notices. See [native decisions](docs/licenses/native.json) and [release evidence](docs/release.md). Upgrade fixtures vary packaging metadata with the same executable. They cannot exercise old application logic.
 
+Conflict confirmations sample the resolved source and destination pairs, excluding skipped files. Both file and directory destinations are checked before any writes. Final device checks belong inside the transfer or media handler for committed output. Read-only operations still revalidate before returning. For recordings, perform the potentially blocking refresh before the final staging-file checks, then a cached generation and cancellation guard immediately before no-replace publication.
+

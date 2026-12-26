@@ -345,7 +345,7 @@ fn launch(
     });
     result?;
     if let (Some(p), Some(tmp)) = (record, staged) {
-        publish_recording(tmp, &p, || j.refresh().map(drop))?;
+        publish_recording(tmp, &p, || j.refresh().map(drop), || j.device().map(drop))?;
         return Ok(json!(p));
     }
     Ok(Value::Null)
@@ -363,8 +363,10 @@ fn supports(help: &str, arg: &str) -> bool {
 fn publish_recording(
     tmp: tempfile::TempPath,
     dest: &std::path::Path,
+    refresh: impl FnOnce() -> Result<()>,
     check: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
+    refresh()?;
     if tmp
         .symlink_metadata()
         .map_err(|_| "io")?
@@ -373,7 +375,7 @@ fn publish_recording(
     {
         return Err("restricted");
     }
-    verify_recording(&tmp)?;
+    verify_recording(&mut crate::tools::open_regular(&tmp)?)?;
     fs::OpenOptions::new()
         .write(true)
         .open(&tmp)
@@ -389,15 +391,18 @@ pub fn inspect_recording(j: &Job) -> Result<Value> {
         .pick_file()
         .ok_or("cancelled")?;
     j.check()?;
-    verify_recording(&path)?;
-    let hash = crate::tools::digest(&path, &j.cancel)?;
-    Ok(json!({"size":path.metadata().map_err(|_|"io")?.len(),"sha256":hash}))
+    use std::io::Seek;
+    let mut f = crate::tools::open_regular(&path)?;
+    verify_recording(&mut f)?;
+    let size = f.metadata().map_err(|_| "io")?.len();
+    f.rewind().map_err(|_| "io")?;
+    let hash = crate::tools::digest_file(f, &j.cancel)?;
+    Ok(json!({"size":size,"sha256":hash}))
 }
-fn verify_recording(p: &std::path::Path) -> Result<()> {
+fn verify_recording(file: &mut fs::File) -> Result<()> {
     use std::io::Read;
-    let mut file = crate::tools::open_regular(p).map_err(|_| "verify")?;
     let mut header = Vec::new();
-    Read::by_ref(&mut file)
+    Read::by_ref(file)
         .take(1024 * 1024)
         .read_to_end(&mut header)
         .map_err(|_| "verify")?;
@@ -591,15 +596,44 @@ mod tests {
             .unwrap()
             .into_temp_path();
         assert_eq!(
-            super::publish_recording(tmp, &dst, || Ok(())),
+            super::publish_recording(tmp, &dst, || Ok(()), || Ok(())),
             Err("verify")
         );
         assert_eq!(d.path().read_dir().unwrap().count(), 0);
     }
     #[test]
+    fn recording_changed_during_refresh_is_rechecked() {
+        let d = tempfile::tempdir().unwrap();
+        let dst = d.path().join("final.mkv");
+        let tmp = tempfile::NamedTempFile::new_in(d.path())
+            .unwrap()
+            .into_temp_path();
+        let path = tmp.to_path_buf();
+        let mut bytes = b"\x1a\x45\xdf\xa3matroska\x18\x53\x80\x67\x1f\x43\xb6\x75".to_vec();
+        bytes.resize(256, 0);
+        std::fs::write(&path, bytes).unwrap();
+        super::verify_recording(&mut std::fs::File::open(&path).unwrap()).unwrap();
+        assert_eq!(
+            super::publish_recording(
+                tmp,
+                &dst,
+                || {
+                    std::fs::write(&path, b"replaced").unwrap();
+                    Ok(())
+                },
+                || Ok(())
+            ),
+            Err("verify")
+        );
+        assert!(!dst.exists());
+    }
+    #[test]
     fn refuses_large_non_video_file() {
         let f = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(f.path(), [0; 8192]).unwrap();
-        assert_eq!(super::verify_recording(f.path()), Err("verify"));
+        assert_eq!(
+            super::verify_recording(&mut f.reopen().unwrap()),
+            Err("verify")
+        );
     }
 }

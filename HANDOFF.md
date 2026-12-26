@@ -158,3 +158,7 @@ Replaced repeated path prefixes with a linear sequence of quoted shell component
 
 WiX included an older local cdylib from a shared release directory. Restricted desktop library outputs to rlib, rebuilt in a new target-specific directory and added a read-only File table check to CI and local verification. The checker rejected the superseded MSI and accepted the clean candidate with exactly the executable and both notices. Never distribute intermediate output. See [review package evidence](docs/release.md).
 
+## R1 development · Independent review follow-up
+
+Resolved native prompt examples after skip and keep-both, preflighted directory destinations, preserved published results across late cancellation, moved the recording guard before final framing verification and inspected one open file for header, size and digest. Windows passed 62 default tests, including nine focused file cases. Packaging now remaps local Rust source paths, rejects builder paths and release DLLs, and checks installed executable bytes. Native approvals require exact artifact and notice digests. External hardware and release authority remain outstanding.
+
