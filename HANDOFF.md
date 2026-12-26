@@ -8,7 +8,7 @@
 - Windows is the primary target; Linux remains in the shared design and CI plan; macOS is deferred.
 - Tauri 2 + React/TypeScript UI and Rust application core are the selected baseline.
 - Official Android Platform Tools are the initial ADB/Fastboot integration; scrcpy is the screen engine.
-- MTP is an OS-sensitive integration: use WPD counts on Windows, GVFS counts on Linux and desktop file-manager delegation.
+- MTP is an OS-sensitive integration: use WPD and GVFS counts, queued single-file import with a native picker and desktop delegation for other copies.
 - R1 includes device overview, transfers, conservative app workflows, screen control, diagnostics, and guided wireless debugging.
 - R1 also includes selective backup/restore of user-selected accessible files, not private app data or full-device state.
 - English/Arabic resource localization, persisted language choice, RTL direction, locale-aware number/date formatting, and missing/extra translation key checks are implemented in the current branch.
@@ -127,4 +127,8 @@ The maintainer authorized MIT for 4uTools contributors. Added LICENSE with the 2
 ## R1 development · MIT evaluation package digests
 
 The private MSI and NSIS from 82bcd75 match the recorded sizes and SHA-256 digests. The evaluation check also verified version consistency, MIT declarations, copyright notice and the bundle resource map. Check the latest PR #2 CI results for the packaged license comparison. No public binaries or tags.
+
+## R1 development · Independent engineering review remediation
+
+Three independent read-only AI passes informed the session, tool, file, backup, diagnostic, screen, wireless and packaging fixes. Added read-only device comparisons, single-file portable import and expanded installer and Android probes. Windows passed 52 Rust tests with two attachment-dependent tests skipped, strict Clippy, TypeScript, 281 localization keys and both dependency audits. No authorized ADB sessions or active WPD entries at recheck. The new licensing gate rejects missing decisions as intended. Rebuild local packages and verify hosted runs before relying on them. PR approvals remain separate.
 

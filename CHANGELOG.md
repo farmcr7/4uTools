@@ -148,3 +148,7 @@ The maintainer authorized MIT for 4uTools contributors. Added LICENSE with the 2
 
 The private MSI and NSIS from 82bcd75 match the recorded sizes and SHA-256 digests. The evaluation check also verified version consistency, MIT declarations, copyright notice and the bundle resource map. Check the latest PR #2 CI results for the packaged license comparison. No public binaries or tags.
 
+## R1 development · Independent engineering review remediation
+
+Three independent read-only AI passes informed the session, tool, file, backup, diagnostic, screen, wireless and packaging fixes. Added read-only device comparisons, single-file portable import and expanded installer and Android probes. Windows passed 52 Rust tests with two attachment-dependent tests skipped, strict Clippy, TypeScript, 281 localization keys and both dependency audits. No authorized ADB sessions or active WPD entries at recheck. The new licensing gate rejects missing decisions as intended. Rebuild local packages and verify hosted runs before relying on them. PR approvals remain separate.
+

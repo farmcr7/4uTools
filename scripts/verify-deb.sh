@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Inspect and launch the extracted Linux package without a system installation.
+# Inspect and launch the extracted Linux package on disposable hosted runners only.
 set -euo pipefail
 [[ "$GITHUB_ACTIONS" == true && "$QA_RUNNER" == github-hosted && "$RUNNER_OS" == Linux ]]
 shopt -s nullglob
@@ -7,6 +7,9 @@ packages=(src-tauri/target/release/bundle/deb/*.deb)
 [[ "${#packages[@]}" == 1 ]]
 deb="${packages[0]}"
 [[ "$(dpkg-deb -f "$deb" Architecture)" == amd64 ]]
+[[ "$(dpkg-deb -f "$deb" Version)" == "$(node -p "require('./package.json').version")" ]]
+package="$(dpkg-deb -f "$deb" Package)"
+[[ "$package" == "4utools" || "$package" == "fourutools" ]]
 work="$(mktemp -d "$RUNNER_TEMP/desktop.XXXXXXXX")"
 dpkg-deb -x "$deb" "$work/root"
 license="$(find "$work/root" -type f -name LICENSE.txt -print -quit)"
@@ -14,6 +17,15 @@ test -n "$license"
 cmp LICENSE "$license"
 app="$work/root/usr/bin/fourutools"
 test -x "$app"
+# Restrict machine-wide installation to a disposable push runner on the suite branch.
+if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/codex/r1-device-suite ]]; then
+  ! dpkg-query -W "$package" >/dev/null 2>&1 || exit 1
+  sudo apt-get -y --no-remove install "./$deb"
+  [[ "$(dpkg-query -W -f='${Status}' "$package")" == 'install ok installed' ]]
+  cmp "$app" /usr/bin/fourutools
+  cmp LICENSE "${license#"$work/root"}"
+  app=/usr/bin/fourutools
+fi
 export XDG_DATA_HOME="$work/data"
 export XDG_CONFIG_HOME="$work/config"
 export XDG_CACHE_HOME="$work/cache"
@@ -50,4 +62,13 @@ with sqlite3.connect("file:"+sys.argv[1]+"?mode=ro", uri=True) as db:
         raise SystemExit("Database integrity failed")
 PY
 kill -0 "$pid"
+kill "$pid"
+wait "$pid" || [[ "$?" == 143 ]]
+trap - EXIT
 echo 'Debian payload extracted. Visible desktop window and SQLite schema verified.'
+if [[ "$app" == /usr/bin/fourutools ]]; then
+  digest="$(sha256sum "$db")"
+  sudo dpkg --remove "$package"
+  [[ ! -e "$app" && "$(sha256sum "$db")" == "$digest" ]]
+  echo 'Debian package installed, launched and removed. Metadata retained.'
+fi

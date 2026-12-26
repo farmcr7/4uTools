@@ -207,7 +207,7 @@
   "uninstall": "Uninstall",
   "danger": "Check the exact device and package. Only install trusted APKs. Removal may erase data. Updates can affect other profiles. Disabling an app may interrupt dependent apps.",
   "mirror": "Start scrcpy",
-  "screenNote": "Requires approved scrcpy 3–5 and ADB. Audio needs Android 11+. Device policy can block input, audio or protected screens. Close the mirror window to finalize a recording. Forced cancellation may damage it.",
+  "screenNote": "Requires approved scrcpy 3–5 and ADB. Audio needs Android 11+. Device policy may block input, audio or protected screens. Control disables automatic clipboard sync. Manual paste and dropping files or APKs can transfer data or install apps. Close the window or use a timer to finalize a recording. Forced cancellation may damage it.",
   "size": "Max edge (px)",
   "fps": "Frames per second",
   "rate": "Video bitrate",
@@ -273,5 +273,11 @@
   "needsApi": "Refresh device facts to check the Android API level before mirroring.",
   "offlineReport": "You can export the available connection status. Logcat and screenshots require an authorized device and approved ADB.",
   "projectLicense": "4uTools license · MIT",
-  "externalTerms": "Third-party components and separately installed tools retain their own licenses."
+  "externalTerms": "Third-party components and separately installed tools retain their own licenses.",
+  "duration": "Time limit (seconds)",
+  "manualStop": "Close manually (up to 8 hours)",
+  "portableImport": "Import one portable file",
+  "portableWarn": "Select a streamable virtual file in Windows or a mounted MTP file in Linux, then a local destination. The source is independent of the ADB selection. Existing files are never replaced. Open imported files only if you trust their source.",
+  "compare": "Compare connected devices",
+  "compareHelp": "Refresh collects a read-only snapshot for all 2–8 authorized devices, one at a time. Choose a row to switch devices. Cancelling the active comparison job stops the remaining requests."
 }

@@ -65,7 +65,7 @@ jobs:
           trap '"$adb" -s "$FOURUTOOLS_TEST_EMULATOR" emu kill || true' EXIT
           for i in {1..120}; do
             if ! kill -0 "$emulator_pid" 2>/dev/null; then
-              tail -n 40 "$RUNNER_TEMP/emulator.log"
+              echo "Emulator logs retained only on disposable runner"
               exit 1
             fi
             if [[ "$("$adb" -s "$FOURUTOOLS_TEST_EMULATOR" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
@@ -76,6 +76,6 @@ jobs:
             fi
             sleep 3
           done
-          tail -n 40 "$RUNNER_TEMP/emulator.log"
+          echo "Emulator logs retained only on disposable runner"
           echo "Emulator boot timed out"
           exit 1

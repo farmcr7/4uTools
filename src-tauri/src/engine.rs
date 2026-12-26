@@ -24,11 +24,22 @@ impl Queue {
         Ok(())
     }
     pub fn idle<T>(&self, f: impl FnOnce() -> Result<T>) -> Result<T> {
-        let q = self.0.lock().map_err(|_| "internal")?;
+        let mut q = self.0.lock().map_err(|_| "internal")?;
         if !q.is_empty() {
             return Err("busy");
         }
+        // Reserve the first slot while checking tools, without locking IPC.
+        q.push_back((String::new(), CancellationToken::default()));
+        let _lease = Lease(self, String::new());
+        drop(q);
         f()
+    }
+    pub fn cancel_before_close(&self) -> bool {
+        let Ok(q) = self.0.lock() else { return false };
+        for (_, c) in q.iter() {
+            c.cancel();
+        }
+        !q.is_empty()
     }
     fn enter(&self, id: &str, c: &CancellationToken) -> Result<Lease<'_>> {
         let mut q = self.0.lock().map_err(|_| "internal")?;
@@ -135,16 +146,17 @@ impl Job<'_> {
         Ok(d)
     }
     pub fn refresh(&self) -> Result<Device> {
+        self.check()?;
         discover_devices(&self.devices);
         self.device()
     }
     pub fn adb(&self, args: &[&str], seconds: u64) -> Result<Vec<u8>> {
         let adb = Tool::load(self.db, "adb")?;
         let path = adb.verified(&self.cancel)?;
-        let d = self.refresh()?;
         if !adb_server::compatible() {
             return Err("server");
         }
+        let d = self.refresh()?;
         // Serial is resolved from the immutable generation. Transport IDs also
         // distinguish a reconnect of the same serial during a queued batch.
         let mut argv: Vec<OsString> = if let Some(id) = d.transport_id {
@@ -162,6 +174,10 @@ impl Job<'_> {
     }
     fn perform(&self) -> Result<Value> {
         let k = self.request.kind.as_str();
+        if k == "portableImport" {
+            self.request.confirm()?;
+            return crate::portable::import(self);
+        }
         if k == "inspectBackup" {
             return crate::files::inspect(self);
         }
@@ -188,6 +204,7 @@ impl Job<'_> {
         if !matches!(
             kind,
             "plan"
+                | "portableImport"
                 | "inspectBackup"
                 | "browse"
                 | "apply"
@@ -231,7 +248,10 @@ impl Job<'_> {
         let result = lease.wait(&self.cancel).and_then(|_| {
             update("running", None, None)?;
             let value = self.perform()?;
-            if !matches!(kind, "inspectBackup" | "pair" | "connect" | "disconnect") {
+            if !matches!(
+                kind,
+                "portableImport" | "inspectBackup" | "pair" | "connect" | "disconnect"
+            ) {
                 update("verifying", None, None)?;
                 self.refresh()?;
             }
@@ -253,6 +273,20 @@ impl Job<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn close_cancels_waiters_during_maintenance_without_locking_ipc() {
+        let q = Queue::default();
+        let c = CancellationToken::default();
+        q.idle(|| {
+            let _waiting = q.enter("waiting", &c)?;
+            assert!(q.cancel_before_close());
+            assert!(c.is_cancelled());
+            assert_eq!(q.idle(|| Ok(())), Err("busy"));
+            Ok(())
+        })
+        .unwrap();
+        assert!(!q.cancel_before_close());
+    }
     #[test]
     fn queue_locks_cancels_and_releases() {
         let q = Queue::default();

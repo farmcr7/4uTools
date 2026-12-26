@@ -40,6 +40,9 @@ for (const [path, p] of Object.entries(packages)) {
     path,
   );
 }
+for (const key of roots.keys())
+  if (!Object.hasOwn(inventory, key))
+    throw new Error("Unreviewed new package: " + key);
 const notices = [],
   review = [],
   supplemental = [],
@@ -173,3 +176,32 @@ console.log({
   missing,
 });
 if (missing.length) process.exitCode = 1;
+const candidates = new Set(
+  Object.values(
+    JSON.parse(readFileSync("docs/runtime-candidates.json", "utf8")),
+  ).flat(),
+);
+const unresolved = review.filter((row) => candidates.has(row.split(" | ")[0]));
+writeFileSync(join(dir, "RUNTIME-REVIEW.txt"), unresolved.join("\n") + "\n");
+console.log(
+  "Runtime candidates with supplemental references or missing notice",
+  unresolved.length,
+);
+if (process.argv.includes("--release")) {
+  const decisions = JSON.parse(
+    readFileSync("docs/licenses/clearance.json", "utf8"),
+  );
+  for (const key of candidates) {
+    const row = decisions[key];
+    if (
+      !row?.reviewer ||
+      !row?.evidence ||
+      !["included", "excluded"].includes(row?.decision) ||
+      row.license !== inventory[key]
+    ) {
+      console.error("Release blocked: missing reviewed runtime decision", key);
+      process.exitCode = 1;
+      break;
+    }
+  }
+}

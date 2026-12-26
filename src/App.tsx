@@ -69,12 +69,48 @@ export default function App() {
     [backupJobs, backupHistory] = useState<Entry[]>([]),
     [progress, tick] = useState<Progress>(),
     [report, store] = useState<{ key: string; data: Facts }>();
-  const [question, prompt] = useState<{
-    text: string;
-    resolve: (v: boolean) => void;
-  }>();
-  const dialog = useRef<HTMLDialogElement>(null),
-    refreshing = useRef(false);
+  const refreshing = useRef(false);
+  const [comparing, compareBusy] = useState(false);
+  const [comparison, compare] = useState<
+    { target: Device; data?: Facts; issue?: string }[]
+  >([]);
+  async function compareDevices(targets: Device[]) {
+    if (comparing) return;
+    compareBusy(true);
+    const list = targets.slice(0, 8);
+    compare(list.map((target) => ({ target })));
+    try {
+      for (const target of list) {
+        const { deviceId, sessionGeneration } = target;
+        try {
+          const data = await invoke<Facts>("operate", {
+            request: { kind: "facts", target: { deviceId, sessionGeneration } },
+          });
+          compare((rows) =>
+            rows.map((row) => (row.target === target ? { target, data } : row)),
+          );
+        } catch (e) {
+          compare((rows) =>
+            rows.map((row) =>
+              row.target === target
+                ? { target, issue: typeof e === "string" ? e : "error.generic" }
+                : row,
+            ),
+          );
+          if (e === "cancelled") {
+            compare((rows) =>
+              rows.map((row) =>
+                row.data || row.issue ? row : { ...row, issue: "cancelled" },
+              ),
+            );
+            break;
+          }
+        }
+      }
+    } finally {
+      compareBusy(false);
+    }
+  }
   const l = (k: string) => t(locale, hasMessageKey(k) ? k : "error.generic");
   const call = useCallback(
     async <T,>(cmd: string, args?: Record<string, unknown>) => {
@@ -148,11 +184,6 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme || "system";
   }, [settings.theme]);
-  useEffect(() => {
-    if (question) dialog.current?.showModal();
-  }, [question]);
-  const ask = (text: string) =>
-    new Promise<boolean>((resolve) => prompt({ text, resolve }));
   const device = snapshot?.devices.find((d) => d.deviceId === selected);
   const key = JSON.stringify([
     selected,
@@ -174,20 +205,12 @@ export default function App() {
           sessionGeneration: device.sessionGeneration,
         }
       : undefined;
-    const host = ["connect", "pair", "inspectBackup"].includes(kind);
-    if (
-      warning &&
-      kind === "apply" &&
-      !(await ask(
-        (host
-          ? ""
-          : (device?.model || l("format.deviceName")) +
-            " · " +
-            device?.serial +
-            "\n") + warning,
-      ))
-    )
-      return;
+    const host = [
+      "connect",
+      "pair",
+      "inspectBackup",
+      "portableImport",
+    ].includes(kind);
     fail("");
     notify("");
     const result = await call<T>("operate", {
@@ -248,9 +271,71 @@ export default function App() {
       )}
     </div>
   );
+  const candidates =
+    snapshot?.devices.filter(
+      (d) => d.state === "authorized" && d.freshness === "current",
+    ) || [];
   const first = settings.platform && !settings.welcome;
   const overview = (
     <>
+      {approved && (candidates.length > 1 || comparison.length > 0) && (
+        <section>
+          <div className="split">
+            <h2>{l("compare")}</h2>
+            <button
+              disabled={
+                comparing || candidates.length < 2 || candidates.length > 8
+              }
+              onClick={() => compareDevices(candidates)}
+            >
+              {l("refresh")}
+            </button>
+          </div>
+          <p>{l("compareHelp")}</p>
+          {comparison.map(({ target, data, issue }) => {
+            const current = candidates.some(
+              (d) =>
+                d.deviceId === target.deviceId &&
+                d.sessionGeneration === target.sessionGeneration,
+            );
+            return (
+              <div key={target.deviceId} className="row split">
+                <button
+                  disabled={!current}
+                  onClick={() => select(target.deviceId)}
+                >
+                  <bdi>
+                    {target.model || target.product || l("format.deviceName")}
+                  </bdi>{" "}
+                  · #{target.sessionGeneration} · {target.transportId || "—"}
+                </button>
+                <span>
+                  {!current
+                    ? l("stale")
+                    : issue
+                      ? l(issue)
+                      : data
+                        ? [
+                            ["android", data.android],
+                            ["battery", data.battery],
+                            ["available", data.available],
+                          ]
+                            .map(
+                              ([k, v]) =>
+                                l(String(k)) +
+                                " " +
+                                (typeof v === "number"
+                                  ? formatNumber(locale, v)
+                                  : (v ?? "—")),
+                            )
+                            .join(" · ")
+                        : l("queued")}
+                </span>
+              </div>
+            );
+          })}
+        </section>
+      )}
       {first && (
         <section className="intro">
           <h2>{l("intro")}</h2>
@@ -335,7 +420,6 @@ export default function App() {
         run,
         call,
         reload,
-        ask,
         setPage,
       }}
     >
@@ -442,7 +526,9 @@ export default function App() {
                 <h2 dir="ltr">4uTools · 0.1.0</h2>
                 <details>
                   <summary>{l("projectLicense")}</summary>
-                  <pre lang="en" dir="ltr">{licenseText}</pre>
+                  <pre lang="en" dir="ltr">
+                    {licenseText}
+                  </pre>
                   <p>{l("externalTerms")}</p>
                 </details>
                 {[
@@ -487,31 +573,6 @@ export default function App() {
           </div>
         </article>
       </main>
-      <dialog
-        ref={dialog}
-        onCancel={() => {
-          question?.resolve(false);
-          prompt(undefined);
-        }}
-      >
-        <h2>{l("confirm")}</h2>
-        <p>{question?.text}</p>
-        <div className="actions">
-          {[false, true].map((ok) => (
-            <button
-              key={String(ok)}
-              className={ok ? "primary" : ""}
-              onClick={() => {
-                dialog.current?.close();
-                question?.resolve(ok);
-                prompt(undefined);
-              }}
-            >
-              {l(ok ? "confirm" : "cancel")}
-            </button>
-          ))}
-        </div>
-      </dialog>
     </Context.Provider>
   );
 }

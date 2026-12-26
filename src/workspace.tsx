@@ -64,7 +64,6 @@ export type Workspace = {
     args?: Record<string, unknown>,
   ) => Promise<T | undefined>;
   reload: () => Promise<void>;
-  ask: (prompt: string) => Promise<boolean>;
   setPage: (v: string) => void;
 };
 export const Context = createContext<Workspace | null>(null);
@@ -121,13 +120,17 @@ export function NeedDevice() {
   );
 }
 export function Mtp() {
-  const { l, call, locale } = useWorkspace();
+  const { l, call, locale, run } = useWorkspace();
+  const [destination, setDestination] = useState("");
+  const [pending, setPending] = useState(false);
   const [count, setCount] = useState<number>();
   return (
     <section className="split">
       <div>
         <h2>USB · MTP</h2>
         <p>{l("mtpHelp")}</p>
+        <p>{l("portableWarn")}</p>
+        {destination && <code dir="auto">{destination}</code>}
       </div>
       <div className="actions">
         <button
@@ -140,6 +143,22 @@ export function Mtp() {
             {l("portable")} · {formatNumber(locale, count)}
           </span>
         )}
+        <button
+          disabled={pending}
+          onClick={async () => {
+            setPending(true);
+            setDestination("");
+            const result = await run<{ destination: string }>(
+              "portableImport",
+              {},
+              l("portableWarn"),
+            );
+            setDestination(result?.destination || "");
+            setPending(false);
+          }}
+        >
+          {l("portableImport")}
+        </button>
         <button onClick={() => call("open_mtp")}>{l("mtp")}</button>
       </div>
     </section>
@@ -361,6 +380,7 @@ export function Screen({ facts }: { facts: Facts }) {
     size: "1080",
     fps: "30",
     rate: "8M",
+    duration: "0",
   });
   return (
     <section>
@@ -378,6 +398,7 @@ export function Screen({ facts }: { facts: Facts }) {
           size: ["720", "1080", "1440", "1920"],
           fps: ["24", "30", "60"],
           rate: ["2M", "4M", "8M", "16M"],
+          duration: ["0", "60", "300", "900", "1800"],
         }).map(([k, opts]) => (
           <label key={k}>
             {l(k)}
@@ -386,7 +407,9 @@ export function Screen({ facts }: { facts: Facts }) {
               onChange={(e) => set({ ...data, [k]: e.target.value })}
             >
               {opts.map((v) => (
-                <option key={v}>{v}</option>
+                <option key={v} value={v}>
+                  {k === "duration" && v === "0" ? l("manualStop") : v}
+                </option>
               ))}
             </select>
           </label>

@@ -13,6 +13,7 @@ verify_target() {
 }
 verify_target
 work="$(mktemp -d "$RUNNER_TEMP/screen.XXXXXXXX")"
+repo="$PWD"
 cd "$work"
 # Digest from Genymobile/scrcpy at v5.0.1, doc/linux.md.
 archive=scrcpy-linux-x86_64-v5.0.1
@@ -33,12 +34,11 @@ with tarfile.open("upstream.tar.gz","r:gz") as archive:
             f.write(archive.extractfile(items[0]).read())
 PY
 chmod 700 scrcpy
-export SCRCPY_SERVER_PATH="$work/scrcpy-server"
-./scrcpy --version
+export FOURUTOOLS_SCRCPY_PATH="$work/scrcpy"
+export FOURUTOOLS_TEST_SCRCPY_SHA256="$(sha256sum scrcpy | cut -d' ' -f1)"
+export FOURUTOOLS_TEST_SERVER_SHA256="$(sha256sum scrcpy-server | cut -d' ' -f1)"
 verify_target
-timeout 60s ./scrcpy --serial="$target" --max-size=720 --video-bit-rate=2M \
-  --max-fps=24 --no-control --no-playback --no-window --require-audio \
-  --time-limit=6 --record="$work/test.mkv"
+(cd "$repo" && cargo test --locked --manifest-path src-tauri/Cargo.toml --lib hosted_screen_adapter -- --ignored)
 # Decode both streams. Stream headers alone do not prove that frames arrived.
 for stream in v a; do
   frames="$(ffprobe -v error -select_streams "$stream:0" -count_frames \

@@ -102,6 +102,8 @@ impl DeviceRegistry {
                     if existing.state != DeviceState::Disconnected
                         && existing.freshness == ObservationFreshness::Current
                         && existing.state == device.state
+                        && existing.product == device.product
+                        && existing.model == device.model
                         && existing.usb == device.usb
                         && existing.transport_id == device.transport_id =>
                 {
@@ -305,7 +307,7 @@ fn parse_device_line(line: &str) -> Option<Device> {
     })
 }
 
-fn valid_serial(serial: &str) -> bool {
+pub(crate) fn valid_serial(serial: &str) -> bool {
     !serial.is_empty()
         && !serial.starts_with('-')
         && serial.len() <= 256
@@ -440,6 +442,17 @@ mod tests {
         registry.reconcile(parse_devices("a unauthorized transport_id:5").unwrap());
         registry.reconcile(parse_devices("a device transport_id:5").unwrap());
         assert!(registry.resolve(&target).is_err());
+    }
+    #[test]
+    fn changed_identity_retires_authorization() {
+        let mut r = DeviceRegistry::default();
+        for (i, (m, p)) in [("A", "X"), ("B", "X"), ("B", "Y")].into_iter().enumerate() {
+            let found = parse_devices(&format!(
+                "fixture device model:{m} product:{p} transport_id:1\n"
+            ))
+            .unwrap();
+            assert_eq!(r.reconcile(found)[0].session_generation, i as u64 + 1);
+        }
     }
     #[test]
     fn ordinary_refresh_keeps_the_current_session_generation() {

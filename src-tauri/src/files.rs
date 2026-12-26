@@ -11,7 +11,7 @@ use std::{
 };
 const LIMIT: usize = 4096;
 const ROOT: &str = "/sdcard";
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 struct Entry {
     path: String,
@@ -20,6 +20,7 @@ struct Entry {
     sha256: String,
 }
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Manifest {
     version: u32,
     entries: Vec<Entry>,
@@ -38,9 +39,54 @@ struct Item {
     prior: Option<String>,
 }
 #[derive(Default)]
-pub struct Plans(Mutex<Option<Plan>>);
+pub struct Plans(Mutex<Vec<(std::time::Instant, Plan)>>);
+impl Plans {
+    fn insert(&self, plan: Plan) -> Result<()> {
+        let mut list = self.0.lock().map_err(|_| "internal")?;
+        list.retain(|(t, p)| {
+            t.elapsed().as_secs() < 300 && p.target.device_id != plan.target.device_id
+        });
+        if list.len() >= 8 {
+            return Err("busy");
+        }
+        list.push((std::time::Instant::now(), plan));
+        Ok(())
+    }
+    fn take(&self, token: &str, mode: &str, target: Option<&DeviceTarget>) -> Result<Plan> {
+        let mut list = self.0.lock().map_err(|_| "internal")?;
+        list.retain(|(t, _)| t.elapsed().as_secs() < 300);
+        let pos = list
+            .iter()
+            .position(|(_, p)| p.token == token && p.kind == mode && Some(&p.target) == target)
+            .ok_or("stale")?;
+        Ok(list.swap_remove(pos).1)
+    }
+}
+#[tauri::command]
+pub fn discard_plan(token: String, plans: tauri::State<'_, Plans>) -> Result<()> {
+    plans
+        .0
+        .lock()
+        .map_err(|_| "internal")?
+        .retain(|(_, p)| p.token != token);
+    Ok(())
+}
+fn selection(folder: &str, selected: &[String]) -> Result<()> {
+    if selected.is_empty() || selected.len() > LIMIT {
+        return Err("invalid");
+    }
+    let mut seen = HashSet::new();
+    for path in selected {
+        validate(path)?;
+        if path.rsplit_once('/').map_or("", |v| v.0) != folder || !seen.insert(path.to_lowercase())
+        {
+            return Err("invalid");
+        }
+    }
+    Ok(())
+}
 
-fn validate(rel: &str) -> Result<()> {
+pub(crate) fn validate(rel: &str) -> Result<()> {
     if rel.len() > 2048 || rel.split('/').count() > 48 {
         return Err("limit");
     }
@@ -59,7 +105,7 @@ fn validate(rel: &str) -> Result<()> {
                 c.is_control() || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
             })
             || matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-            || ((stem.starts_with("COM") || stem.starts_with("LPT")) && stem.len() == 4)
+            || ((stem.starts_with("COM") || stem.starts_with("LPT")) && stem.chars().count() == 4)
         {
             return Err("invalid");
         }
@@ -86,14 +132,19 @@ fn quote(s: &str) -> String {
 fn string(p: &Path) -> Result<&str> {
     p.to_str().ok_or("invalid")
 }
-fn safe_local(base: &Path, rel: &str) -> Result<PathBuf> {
+pub(crate) fn safe_local(base: &Path, rel: &str) -> Result<PathBuf> {
     validate(rel)?;
     let mut p = base.to_owned();
-    for name in rel.split('/') {
-        p.push(name);
+    for name in std::iter::once("").chain(rel.split('/')) {
+        if !name.is_empty() {
+            p.push(name);
+        }
         match p.symlink_metadata() {
             Ok(m) => {
-                if m.is_symlink() || !(m.is_dir() || m.is_file()) {
+                if (name.is_empty() && !m.is_dir())
+                    || m.is_symlink()
+                    || !(m.is_dir() || m.is_file())
+                {
                     return Err("restricted");
                 }
                 #[cfg(windows)]
@@ -287,24 +338,42 @@ pub fn inspect(j: &Job) -> Result<Value> {
     Ok(json!({"count":m.entries.len(),"items":m.entries}))
 }
 fn manifest(base: &Path, c: &CancellationToken) -> Result<Manifest> {
-    let read = |name: &str| -> Result<Vec<u8>> {
-        let p = safe_local(base, name)?;
-        if fs::metadata(&p).map_err(|_| "verify")?.len() > 16 * 1024 * 1024 {
-            return Err("limit");
-        }
-        fs::read(p).map_err(|_| "io")
-    };
     let report: Value =
-        serde_json::from_slice(&read("backup-report.json")?).map_err(|_| "verify")?;
-    let m: Manifest = serde_json::from_slice(&read("manifest.json")?).map_err(|_| "verify")?;
-    if m.version != 1
-        || m.entries.is_empty()
-        || m.entries.len() > LIMIT
-        || report["verified"] != true
-        || report["count"] != m.entries.len()
-    {
+        serde_json::from_slice(&read_index(base, "backup-report.json")?).map_err(|_| "verify")?;
+    if report["verified"] != true {
         return Err("verify");
     }
+    let m = verify_contents(base, c)?;
+    if report["count"] != m.entries.len() {
+        return Err("verify");
+    }
+    Ok(m)
+}
+fn read_index(root: &Path, name: &str) -> Result<Vec<u8>> {
+    use std::io::Read;
+    let path = safe_local(root, name)?;
+    let file = crate::tools::open_regular(&path).map_err(|_| "verify")?;
+    const MAX: u64 = 16 * 1024 * 1024;
+    let meta = file.metadata().map_err(|_| "io")?;
+    if !meta.is_file() || meta.len() > MAX {
+        return Err("limit");
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "io")?;
+    if bytes.len() as u64 > MAX {
+        return Err("limit");
+    }
+    Ok(bytes)
+}
+fn verify_contents(base: &Path, c: &CancellationToken) -> Result<Manifest> {
+    let m: Manifest =
+        serde_json::from_slice(&read_index(base, "manifest.json")?).map_err(|_| "verify")?;
+    if m.version != 1 || m.entries.is_empty() || m.entries.len() > LIMIT {
+        return Err("verify");
+    }
+    let files = safe_local(base, "files")?;
     let mut seen = HashSet::new();
     for e in &m.entries {
         if c.is_cancelled() {
@@ -314,7 +383,7 @@ fn manifest(base: &Path, c: &CancellationToken) -> Result<Manifest> {
         if !seen.insert(e.path.to_lowercase()) {
             return Err("invalid");
         }
-        let p = safe_local(base, &format!("files/{}", e.path))?;
+        let p = safe_local(&files, &e.path)?;
         if e.dir {
             if !p.is_dir() || !e.sha256.is_empty() {
                 return Err("verify");
@@ -324,12 +393,12 @@ fn manifest(base: &Path, c: &CancellationToken) -> Result<Manifest> {
             return Err("verify");
         }
     }
-    if read("checksums/SHA256SUMS")? != checksums(&m.entries).as_bytes() {
+    if read_index(base, "checksums/SHA256SUMS")? != checksums(&m.entries).as_bytes() {
         return Err("verify");
     }
     let meta: Value =
-        serde_json::from_slice(&read("metadata/format.json")?).map_err(|_| "verify")?;
-    if meta["version"] != 1 || meta["algorithm"] != "SHA-256" {
+        serde_json::from_slice(&read_index(base, "metadata/format.json")?).map_err(|_| "verify")?;
+    if meta["transport"] != "adb" || meta["version"] != 1 || meta["algorithm"] != "SHA-256" {
         return Err("verify");
     }
     Ok(m)
@@ -341,7 +410,15 @@ fn checksums(entries: &[Entry]) -> String {
     }
     list
 }
-fn backup_index(root: &Path, entries: Vec<Entry>) -> Result<()> {
+fn backup_index(
+    root: &Path,
+    entries: Vec<Entry>,
+    c: &CancellationToken,
+    precommit: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    if c.is_cancelled() {
+        return Err("cancelled");
+    }
     for folder in ["metadata", "checksums"] {
         fs::create_dir(root.join(folder)).map_err(|_| "io")?
     }
@@ -362,12 +439,22 @@ fn backup_index(root: &Path, entries: Vec<Entry>) -> Result<()> {
         &root.join("manifest.json"),
         &serde_json::to_vec_pretty(&m).map_err(|_| "io")?,
     )?;
-    write_new(
-        &root.join("backup-report.json"),
-        json!({"verified":true,"count":count})
-            .to_string()
-            .as_bytes(),
-    )
+    // Never publish the completion marker before rereading every staged file.
+    if verify_contents(root, c)?.entries != m.entries {
+        return Err("verify");
+    }
+    let mut marker = tempfile::NamedTempFile::new_in(root).map_err(|_| "io")?;
+    serde_json::to_writer(&mut marker, &json!({"verified":true,"count":count}))
+        .map_err(|_| "io")?;
+    marker.as_file().sync_all().map_err(|_| "io")?;
+    precommit()?;
+    if c.is_cancelled() {
+        return Err("cancelled");
+    }
+    marker
+        .persist_noclobber(root.join("backup-report.json"))
+        .map_err(|_| "io")?;
+    Ok(())
 }
 impl Job<'_> {
     fn shell(&self, cmd: &str) -> Result<String> {
@@ -477,6 +564,9 @@ fn local_entries(
     items: &mut Vec<Entry>,
     c: &CancellationToken,
 ) -> Result<()> {
+    if c.is_cancelled() {
+        return Err("cancelled");
+    }
     if items.len() >= LIMIT {
         return Err("limit");
     }
@@ -512,34 +602,36 @@ pub fn workflow(j: &Job) -> Result<Value> {
     let plans = j.plans;
     if req.kind == "apply" {
         req.confirm()?;
-        let plan = plans
-            .0
-            .lock()
-            .map_err(|_| "internal")?
-            .take()
-            .ok_or("stale")?;
-        if req.field("mode")? != plan.kind
-            || req.field("token")? != plan.token
-            || req.target.as_ref() != Some(&plan.target)
-        {
-            return Err("stale");
-        }
-        if plan.items.iter().any(|i| i.prior.is_some()) && !req.flag("overwrite") {
+        let plan = plans.take(req.field("token")?, req.field("mode")?, req.target.as_ref())?;
+        let down = matches!(plan.kind.as_str(), "backup" | "pull");
+        let conflicts: Vec<_> = plan.items.iter().filter(|i| i.prior.is_some()).collect();
+        if !conflicts.is_empty() && !req.flag("overwrite") {
             return Err("conflict");
         }
-        if plan.items.iter().any(|i| i.prior.is_some()) {
-            let count = plan.items.iter().filter(|i| i.prior.is_some()).count();
-            j.authorize(
-                "overwrite",
-                "transferWarn",
-                &format!(
-                    "{}\n{}\n{}",
-                    plan.root.display(),
-                    plan.items.first().ok_or("invalid")?.remote,
-                    count
-                ),
-            )?;
-        }
+        let mut detail = format!(
+            "{}\n{}\n{}",
+            plan.root.display(),
+            plan.items.first().ok_or("invalid")?.remote,
+            plan.items.len()
+        );
+        let action = if conflicts.is_empty() {
+            plan.kind.as_str()
+        } else {
+            detail.push_str(&format!("\n{} ×", conflicts.len()));
+            for item in conflicts.iter().take(6) {
+                detail.push('\n');
+                detail.push_str(if down {
+                    string(&item.local)?
+                } else {
+                    &item.remote
+                });
+            }
+            if conflicts.len() > 6 {
+                detail.push_str("\n…");
+            }
+            "overwrite"
+        };
+        j.authorize(action, "transferWarn", &detail)?;
         return apply(j, plan);
     }
     let rel = req.field("path")?;
@@ -559,9 +651,7 @@ pub fn workflow(j: &Job) -> Result<Value> {
         "pull" | "backup" => {
             let selected: Vec<String> =
                 serde_json::from_value(req.data["selected"].clone()).map_err(|_| "invalid")?;
-            if selected.is_empty() || selected.len() > LIMIT {
-                return Err("invalid");
-            }
+            selection(rel, &selected)?;
             let base = dialog.pick_folder().ok_or("cancelled")?;
             for path in selected {
                 validate(&path)?;
@@ -628,6 +718,17 @@ pub fn workflow(j: &Job) -> Result<Value> {
             remote(format!("{rel}/{}", e.path).trim_start_matches('/'))?
         };
         let prior = if e.dir {
+            if down {
+                if local.try_exists().map_err(|_| "io")? && !local.is_dir() {
+                    return Err("conflict");
+                }
+            } else {
+                j.guard_path(&device)?;
+                let q = quote(&device);
+                if j.shell(&format!("if [ ! -e {q} ] || [ -d {q} ]; then echo ok; fi"))? != "ok" {
+                    return Err("conflict");
+                }
+            }
             None
         } else if down {
             e.sha256 = j.remote_hash(&device)?.ok_or("stale")?;
@@ -646,13 +747,13 @@ pub fn workflow(j: &Job) -> Result<Value> {
     }
     let token = uuid::Uuid::new_v4().to_string();
     let value = json!({"token":token,"items":preview,"root":root,"remote":dest,"mode":kind});
-    *plans.0.lock().map_err(|_| "internal")? = Some(Plan {
+    plans.insert(Plan {
         token,
         target: req.target.clone().ok_or("target")?,
         kind: kind.into(),
         items,
         root,
-    });
+    })?;
     Ok(value)
 }
 fn apply(j: &Job, plan: Plan) -> Result<Value> {
@@ -743,7 +844,12 @@ fn apply(j: &Job, plan: Plan) -> Result<Value> {
     }
     j.refresh()?;
     if plan.kind == "backup" {
-        backup_index(base, plan.items.into_iter().map(|i| i.entry).collect())?;
+        backup_index(
+            base,
+            plan.items.into_iter().map(|i| i.entry).collect(),
+            &j.cancel,
+            || j.refresh().map(|_| ()),
+        )?;
     }
     Ok(json!({"count":total}))
 }
@@ -780,7 +886,7 @@ mod tests {
         let mut entries = vec![];
         local_entries(&files, "sample".into(), &mut entries, &c).unwrap();
         assert!(manifest(p, &c).is_err());
-        backup_index(p, entries).unwrap();
+        backup_index(p, entries, &c, || Ok(())).unwrap();
         assert_eq!(manifest(p, &c).unwrap().entries.len(), 1);
         let sums = p.join("checksums/SHA256SUMS");
         let original = fs::read(&sums).unwrap();
@@ -789,6 +895,93 @@ mod tests {
         fs::write(&sums, original).unwrap();
         fs::write(files.join("sample"), b"edit").unwrap();
         assert!(manifest(p, &c).is_err());
+    }
+    #[test]
+    fn selections_and_plans_are_scoped_and_single_use() {
+        assert!(selection("Pictures", &["Download/x".into()]).is_err());
+        assert!(selection("Pictures", &["Pictures/x/y".into()]).is_err());
+        selection("Pictures", &["Pictures/x".into()]).unwrap();
+        let plans = Plans::default();
+        let target = |id: &str| DeviceTarget {
+            device_id: id.into(),
+            session_generation: 1,
+        };
+        for id in ["one", "two"] {
+            plans
+                .insert(Plan {
+                    target: target(id),
+                    token: id.into(),
+                    kind: "pull".into(),
+                    items: vec![],
+                    root: PathBuf::new(),
+                })
+                .unwrap();
+        }
+        assert!(plans.take("one", "pull", Some(&target("two"))).is_err());
+        assert!(plans.take("two", "push", Some(&target("two"))).is_err());
+        plans.take("one", "pull", Some(&target("one"))).unwrap();
+        assert!(plans.take("one", "pull", Some(&target("one"))).is_err());
+        plans.0.lock().unwrap()[0].0 -= std::time::Duration::from_secs(301);
+        assert!(plans.take("two", "pull", Some(&target("two"))).is_err());
+    }
+    #[test]
+    fn completion_marker_requires_current_data_and_session() {
+        for failure in ["content", "stale", "cancelled"] {
+            let d = tempfile::tempdir().unwrap();
+            let root = d.path();
+            let files = root.join("files");
+            fs::create_dir(&files).unwrap();
+            let path = files.join("fixture");
+            fs::write(&path, b"data").unwrap();
+            let mut entries = vec![];
+            let c = CancellationToken::default();
+            local_entries(&files, "fixture".into(), &mut entries, &c).unwrap();
+            if failure == "content" {
+                fs::write(&path, b"edit").unwrap();
+            }
+            let result = backup_index(root, entries, &c, || {
+                if failure == "stale" {
+                    return Err("stale");
+                }
+                if failure == "cancelled" {
+                    c.cancel();
+                }
+                Ok(())
+            });
+            assert_eq!(
+                result,
+                Err(if failure == "content" {
+                    "verify"
+                } else {
+                    failure
+                })
+            );
+            assert!(!root.join("backup-report.json").exists());
+        }
+    }
+    #[test]
+    fn backup_wrapper_does_not_consume_user_depth() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        let rel = vec!["d"; 48].join("/");
+        fs::create_dir_all(root.join("files").join(&rel)).unwrap();
+        let entry = Entry {
+            path: rel,
+            dir: true,
+            sha256: String::new(),
+            size: 0,
+        };
+        let c = CancellationToken::default();
+        backup_index(root, vec![entry.clone()], &c, || Ok(())).unwrap();
+        assert_eq!(manifest(root, &c).unwrap().entries, vec![entry]);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn rejects_redirected_root() {
+        let d = tempfile::tempdir().unwrap();
+        let link = d.path().join("link");
+        std::os::unix::fs::symlink(d.path(), &link).unwrap();
+        assert_eq!(safe_local(&link, "file"), Err("restricted"));
     }
     #[test]
     fn cannot_clobber_existing_file() {

@@ -68,6 +68,35 @@ fn apk_id(line: &str) -> Result<(&str, &str)> {
     version.parse::<u64>().map_err(|_| "invalid")?;
     Ok((package(name)?, version))
 }
+fn stage_apks(
+    sources: &[std::path::PathBuf],
+    dir: &std::path::Path,
+    c: &crate::process::CancellationToken,
+) -> Result<Vec<std::path::PathBuf>> {
+    use std::io::{Read, Write};
+    let mut buffer = [0; 65536];
+    let mut staged = vec![];
+    for (i, p) in sources.iter().enumerate() {
+        if p.extension().and_then(|v| v.to_str()) != Some("apk") {
+            return Err("invalid");
+        }
+        let mut src = crate::tools::open_regular(p)?;
+        let dest = dir.join(format!("split-{i}.apk"));
+        let mut out = std::fs::File::create_new(&dest).map_err(|_| "io")?;
+        loop {
+            if c.is_cancelled() {
+                return Err("cancelled");
+            }
+            let n = src.read(&mut buffer).map_err(|_| "io")?;
+            if n == 0 {
+                break;
+            }
+            out.write_all(&buffer[..n]).map_err(|_| "io")?;
+        }
+        staged.push(dest);
+    }
+    Ok(staged)
+}
 fn install(j: &Job) -> Result<Value> {
     let req = &j.request;
     req.confirm()?;
@@ -79,6 +108,14 @@ fn install(j: &Job) -> Result<Value> {
     if files.is_empty() || files.len() > 64 {
         return Err("limit");
     }
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o700));
+    }
+    let staging = builder.prefix("fourutools-").tempdir().map_err(|_| "io")?;
+    let files = stage_apks(&files, staging.path(), &j.cancel)?;
     let mut expected = None;
     let mut hashes = vec![];
     for p in &files {
@@ -207,6 +244,16 @@ pub fn workflow(j: &Job) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn consent_uses_same_staged_input_even_if_original_changes() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("input.apk");
+        std::fs::write(&p, b"sample").unwrap();
+        let c = crate::process::CancellationToken::default();
+        let staged = stage_apks(std::slice::from_ref(&p), d.path(), &c).unwrap();
+        std::fs::write(p, b"replaced").unwrap();
+        assert_eq!(std::fs::read(&staged[0]).unwrap(), b"sample");
+    }
     #[test]
     fn inventory_and_apk_identity() {
         let p = parse(

@@ -21,7 +21,7 @@ In **Files**, use Browse storage for authorized ADB. Open a directory by name. C
 
 Read the plan before starting. Check the phone, host root and every conflicting path. If any conflict is unacceptable, cancel and choose another folder or a smaller selection. Replacement needs explicit consent for all listed conflicts and a native prompt. Files are staged and verified individually. A completed file is not rolled back if a later one fails. Activity shows the queue, recent outcomes and cancellation. Progress is per item or stage. A native picker must be dismissed separately. To retry, inspect both sides and select **Create a fresh preview**. Choose the local source or destination again and recheck conflicts. Never blindly replay a write.
 
-A plan is single-use. A newer preview replaces the previous one. There is a 4,096-entry limit, a depth limit of 48 components, portable filename restrictions and a 30-minute timeout per adb copy. Special files, symlinks, protected Android/data and Android/obb paths and unsupported commands can prevent a batch. Some phones lack the required find, stat, mv or sha256sum behavior. Use the desktop MTP workflow if supported.
+Each preview is single-use and expires after five minutes. A newer preview replaces the previous one for that device. Review the native confirmation before writing. It shows up to six conflict paths and the total. There is a 4,096-entry limit, a depth limit of 48 components, portable filename restrictions and a 30-minute timeout per adb copy. Special files, symlinks, protected Android/data and Android/obb paths and unsupported commands can prevent a batch. Some phones lack the required find, stat, mv or sha256sum behavior. Use the desktop MTP workflow if supported.
 
 ## Selective backup and restore
 
@@ -52,3 +52,10 @@ Diagnostics can export a connection report while the phone is unavailable. The a
 - **Changed executable**. Stop, check the publisher and reselect the verified installation. The app does not fetch replacements.
 - **No access or missing details**. Check Android version, user profile, package restrictions, tool versions and available space. Unavailable values stay unknown.
 - **Database fails to open**. Close other instances. Preserve metadata.sqlite3 and any sidecars in the application local-data folder for com.fourutools.desktop. Check free space and permissions. Do not delete the database to recover. Backups and exports are separate files at the locations you chose.
+
+## Review build controls
+
+- **Compare connected devices** reads facts sequentially for 2–8 authorized sessions. Select a result to switch. A reconnect invalidates its row. Cancelling a comparison job skips the rest.
+- **Import one portable file** opens a native picker. Choose a file on the phone from This PC on Windows or an MTP mount under GVFS on Linux. Pick a trusted local folder and check the destination. Unsupported virtual providers and existing destinations are refused. Use the OS file manager for folders and uploads. OS transfers have separate progress and confirmation.
+- Keep exactly one approved scrcpy-server or scrcpy-server.jar beside scrcpy. A timer or closing the viewer normally finalizes recording. Control disables automatic clipboard sync. Avoid manual clipboard actions or dropping files on the viewer unless you intend to transfer them. A container check alone cannot certify playback.
+- Closing the main window during queued work requests cancellation. Dismiss any native picker, wait for the queue to settle and close again.

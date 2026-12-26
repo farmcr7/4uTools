@@ -61,12 +61,41 @@ fn endpoint(s: &str) -> Result<SocketAddr> {
     }
     Ok(addr)
 }
+fn acknowledged(kind: &str, addr: SocketAddr, msg: &str) -> bool {
+    let msg = msg.trim();
+    let value = match kind {
+        "pair" => {
+            let Some(reply) = msg
+                .strip_prefix("Enter pairing code:")
+                .unwrap_or(msg)
+                .trim_start()
+                .strip_prefix("Successfully paired to ")
+            else {
+                return false;
+            };
+            match reply.split_once(" [guid=") {
+                Some((endpoint, id))
+                    if id.ends_with(']') && id.len() > 1 && !id.contains(['\n', '\r']) =>
+                {
+                    Some(endpoint)
+                }
+                _ => Some(reply),
+            }
+        }
+        "connect" => msg
+            .strip_prefix("connected to ")
+            .or_else(|| msg.strip_prefix("already connected to ")),
+        "disconnect" => msg.strip_prefix("disconnected "),
+        _ => None,
+    };
+    value.and_then(|v| endpoint(v).ok()) == Some(addr)
+}
 pub fn wireless(j: &Job) -> Result<Value> {
     let r = &j.request;
     r.confirm()?;
     let k = r.kind.as_str();
     let addr = r.field("endpoint")?;
-    endpoint(addr)?;
+    let requested = endpoint(addr)?;
     if k == "disconnect" && j.refresh()?.serial != addr {
         return Err("target");
     }
@@ -89,8 +118,12 @@ pub fn wireless(j: &Job) -> Result<Value> {
     if !adb_server::compatible() {
         return Err("server");
     }
+    let path = tool.verified(&j.cancel)?;
+    if k == "disconnect" && j.refresh()?.serial != addr {
+        return Err("target");
+    }
     let out = run(
-        tool.verified(&j.cancel)?,
+        path,
         vec![k.into(), addr.into()],
         45,
         &j.cancel,
@@ -98,17 +131,11 @@ pub fn wireless(j: &Job) -> Result<Value> {
         None,
     )?;
     let msg = String::from_utf8_lossy(&out);
+    if !acknowledged(k, requested, &msg) {
+        return Err("verify");
+    }
     if k == "pair" {
-        return if msg
-            .trim()
-            .trim_start_matches("Enter pairing code: ")
-            .trim_start()
-            .starts_with("Successfully paired to ")
-        {
-            Ok(Value::Null)
-        } else {
-            Err("verify")
-        };
+        return Ok(Value::Null);
     }
     for _ in 0..8 {
         j.check()?;
@@ -117,7 +144,8 @@ pub fn wireless(j: &Job) -> Result<Value> {
             let state = snap
                 .devices
                 .iter()
-                .find(|d| d.serial == addr)
+                .filter(|d| endpoint(&d.serial).ok() == Some(requested))
+                .max_by_key(|d| d.state != DeviceState::Disconnected)
                 .map(|d| &d.state);
             if (k == "connect" && state == Some(&DeviceState::Authorized))
                 || (k == "disconnect" && matches!(state, None | Some(DeviceState::Disconnected)))
@@ -139,6 +167,23 @@ mod tests {
             Some("34")
         );
         assert_eq!(battery("  status: 2", "health"), None);
+    }
+    #[test]
+    fn wireless_requires_positive_response_for_requested_peer() {
+        let a = endpoint("192.0.2.1:1234").unwrap();
+        for (k, msg) in [
+            (
+                "pair",
+                "Enter pairing code: Successfully paired to 192.0.2.1:1234 [guid=fixture]",
+            ),
+            ("connect", "connected to 192.0.2.1:1234"),
+            ("connect", "already connected to 192.0.2.1:1234"),
+            ("disconnect", "disconnected 192.0.2.1:1234"),
+        ] {
+            assert!(acknowledged(k, a, msg));
+            assert!(!acknowledged(k, a, &msg.replace("1234", "12345")));
+            assert!(!acknowledged(k, a, "failed to connect to 192.0.2.1:1234"));
+        }
     }
     #[test]
     fn literal_endpoints_only() {

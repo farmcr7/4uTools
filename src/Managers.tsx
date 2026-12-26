@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
 import {
   useWorkspace,
   Mtp,
@@ -26,6 +27,14 @@ export function Files({ backup }: { backup: boolean }) {
     [retryMode, retry] = useState<string>(),
     [overwrite, replace] = useState(false),
     [busy, wait] = useState(false);
+  useEffect(() => {
+    if (!plan) return;
+    return () => {
+      void invoke("discard_plan", { token: plan.token }).catch(() => {
+        /* Backend expiry still applies on shutdown. */
+      });
+    };
+  }, [plan]);
   async function browse(folder: string) {
     retry(undefined);
     wait(true);

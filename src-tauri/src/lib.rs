@@ -57,6 +57,11 @@ fn native_confirm(db: &Store, action: &str, warning: &str, subject: &str) -> sto
     let words = catalog(db)?;
     let title = words[action].as_str().ok_or("internal")?;
     let warning = words[warning].as_str().ok_or("internal")?;
+    if subject.chars().any(|c| {
+        matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}') || (c.is_control() && c != '\n')
+    }) {
+        return Err("invalid");
+    }
     let answer = rfd::MessageDialog::new()
         .set_title(format!("4uTools · {title}"))
         .set_description(format!("{title}\n{subject}\n\n{warning}"))
@@ -207,7 +212,16 @@ pub fn run() {
         .manage(Queue::default())
         .manage(Pending::default())
         .manage(AppState::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.state::<Queue>().cancel_before_close() {
+                    // Keep the runtime alive while child trees and temporary files unwind.
+                    api.prevent_close();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
+            files::discard_plan,
             portable_count,
             open_mtp,
             export_report,

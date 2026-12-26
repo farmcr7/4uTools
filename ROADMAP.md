@@ -28,7 +28,7 @@ Polling can miss changes between observations. Device commands and M2 workflows 
 
 ## Milestone 2 — File workflows and operation engine
 
-**Partial.** ADB selection, transfer plans, per-item verification, queue and SQLite history implemented. WPD and GVFS discovery counts and OS-managed copies are the first adapter boundary. Native MTP queue, conflict parity and matrix testing are open.
+**Partial.** ADB selection, transfer plans, per-item verification, queue and SQLite history implemented. Single-file Windows virtual stream and Linux mounted MTP imports now share queued progress, cancellation between reads, size validation and local hash readback. Test real providers, object identity, folder and outbound transfers, conflicts and disconnects. The OS still owns general MTP copies.
 
 Deliver user-selected MTP/ADB transport discovery, browse/list/transfer, conflict handling, queue progress, cancellation, and actionable errors. Implement the central operation lifecycle, per-device target binding, resource locks, operation records/events, and conservative retry policy needed by transfers. Complete Windows and Linux MTP integration spikes first; choose system delegation vs a supported library based on observed device coverage.
 
@@ -36,7 +36,7 @@ Deliver user-selected MTP/ADB transport discovery, browse/list/transfer, conflic
 
 ## Milestone 3 — App management and diagnostics
 
-**Partial.** Inventory and support JSON implemented. Install/update/split and primary-user commands passed on a disposable API 34 emulator. Exercise desktop confirmation and policy handling on a test phone. Emulator PNG framing and bounded logcat passed. Verify private-text removal, exports and secure-window restrictions.
+**Partial.** Inventory, staged APK input and schema-checked support JSON with native confirmation implemented. Install/update/split and primary-user commands passed on a disposable API 34 emulator. Exercise desktop confirmation and policy handling on a test phone. Emulator PNG framing and bounded logcat passed. Verify private-text removal, exports and secure-window restrictions.
 
 Add package inventory, APK install, conservative uninstall, logcat capture, screenshots where supported, and redacted support bundle export. Introduce a risk classifier and operation history before adding any mutating app actions.
 
@@ -44,7 +44,7 @@ Add package inventory, APK install, conservative uninstall, logcat capture, scre
 
 ## Milestone 4 — Screen Studio and wireless ADB
 
-**Partial.** Upstream video observed on Pixel and audio/video decoded from an emulator MKV with timing and shutdown warnings. Verify end-to-end supervision, graceful recording, OEM control and audio restrictions, pairing and disconnect.
+**Partial.** Upstream video observed on Pixel and audio/video decoded from an emulator MKV with timing and shutdown warnings. Supervision now pins the server, disables clipboard autosync in control mode and supports timed stops. Wireless acknowledgments must match the requested endpoint. Verify OEM control, audio restrictions, pairing and disconnect.
 
 Integrate verified scrcpy distribution or user-installed detection after licensing decision. Add guided Android 11+ pairing and session management. Report version/API-dependent audio and input capabilities.
 
@@ -52,7 +52,7 @@ Integrate verified scrcpy distribution or user-installed detection after licensi
 
 ## Milestone 5 — Selective backup and restore
 
-**Partial.** One verified Pixel fixture roundtrip, offline integrity inspection and filtered history. Test large folders, conflicts, storage exhaustion, corrupt media and actual disconnects.
+**Partial.** One historical Pixel fixture roundtrip, offline inspection, filtered history and full readback before publishing the completion marker. Test large folders, conflicts, storage exhaustion, corrupt media and actual disconnects.
 
 Implement user-selected accessible-file backups with a versioned manifest, file data, checksums, metadata, and backup report. Add restore planning, destination preview, conflict choices, validation, and safe interruption behavior. Do not include private app data or claim a full-device backup.
 

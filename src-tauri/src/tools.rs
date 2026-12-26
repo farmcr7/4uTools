@@ -73,11 +73,25 @@ pub fn detect(name: &str) -> Option<PathBuf> {
     paths.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()).map(|d| d.join(&exe)));
     paths.into_iter().find(|p| p.is_absolute() && p.is_file())
 }
-pub fn digest(path: &Path, c: &CancellationToken) -> Result<String> {
-    let mut f = std::fs::File::open(path).map_err(|_| "io")?;
+pub fn open_regular(path: &Path) -> Result<std::fs::File> {
+    if !path.metadata().map_err(|_| "io")?.is_file() {
+        return Err("invalid");
+    }
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NONBLOCK);
+    }
+    let f = opts.open(path).map_err(|_| "io")?;
     if !f.metadata().map_err(|_| "io")?.is_file() {
         return Err("invalid");
     }
+    Ok(f)
+}
+pub fn digest(path: &Path, c: &CancellationToken) -> Result<String> {
+    let mut f = open_regular(path)?;
     let mut h = Sha256::new();
     let mut buf = [0; 65536];
     loop {
@@ -98,7 +112,7 @@ pub fn run(
     seconds: u64,
     c: &CancellationToken,
     input: Option<&[u8]>,
-    adb: Option<&Path>,
+    screen: Option<(&Path, &Path)>,
 ) -> Result<Vec<u8>> {
     let req = ProcessRequest {
         executable: path.to_owned(),
@@ -106,8 +120,13 @@ pub fn run(
         timeout: Duration::from_secs(seconds),
         stdout_limit: 16 * 1024 * 1024,
         stderr_limit: 32768,
-        env: adb
-            .map(|p| vec![("ADB".into(), p.as_os_str().into())])
+        env: screen
+            .map(|(p, server)| {
+                vec![
+                    ("ADB".into(), p.as_os_str().into()),
+                    ("SCRCPY_SERVER_PATH".into(), server.as_os_str().into()),
+                ]
+            })
             .unwrap_or_default(),
     };
     let o = if input.is_some() {
@@ -196,7 +215,10 @@ impl Tool {
         Ok(t)
     }
     pub fn verified(&self, c: &CancellationToken) -> Result<&Path> {
-        if self.source.is_empty()
+        if !NAMES.contains(&self.name.as_str())
+            || !self.path.is_absolute()
+            || self.path.file_name() != Some(filename(&self.name).as_ref())
+            || self.source.is_empty()
             || self.hash != digest(&self.path, c)?
             || self.companions != crate::trust::companions(&self.path, &self.name, c)?
             || self.signed != crate::trust::authenticode(&self.path)
@@ -204,6 +226,16 @@ impl Tool {
             return Err("integrity");
         }
         Ok(&self.path)
+    }
+    pub fn screen_server(&self) -> Result<PathBuf> {
+        let mut found = ["scrcpy-server", "scrcpy-server.jar"]
+            .into_iter()
+            .filter(|name| self.companions.contains_key(*name));
+        let name = found.next().ok_or("missing")?;
+        if found.next().is_some() {
+            return Err("integrity");
+        }
+        Ok(self.path.with_file_name(name))
     }
     pub fn approve(mut self, db: &Store) -> Result<Self> {
         let c = CancellationToken::default();
@@ -248,20 +280,56 @@ impl Tool {
 mod tests {
     use super::*;
     #[test]
+    fn rejects_non_regular_file() {
+        let d = tempfile::tempdir().unwrap();
+        #[cfg(unix)]
+        {
+            let path = d.path().join("pipe");
+            assert!(std::process::Command::new("mkfifo")
+                .arg(&path)
+                .status()
+                .unwrap()
+                .success());
+            assert_eq!(digest(&path, &Default::default()), Err("invalid"));
+        }
+        assert_eq!(digest(d.path(), &Default::default()), Err("invalid"));
+    }
+    #[test]
     fn changed_binary_rejected() {
-        let f = tempfile::NamedTempFile::new().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(filename("adb"));
+        std::fs::write(&file, b"original").unwrap();
         let c = CancellationToken::default();
         let t = Tool {
             name: "adb".into(),
-            path: f.path().into(),
+            path: file.as_path().into(),
             companions: Default::default(),
             signed: None,
             source: "test".into(),
             license: String::new(),
-            hash: digest(f.path(), &c).unwrap(),
+            hash: digest(file.as_path(), &c).unwrap(),
             version: String::new(),
         };
-        std::fs::write(f.path(), b"changed").unwrap();
+        let mut screen = t.clone();
+        assert_eq!(screen.screen_server(), Err("missing"));
+        screen
+            .companions
+            .insert("scrcpy-server".into(), String::new());
+        assert_eq!(
+            screen.screen_server().unwrap(),
+            dir.path().join("scrcpy-server")
+        );
+        screen
+            .companions
+            .insert("scrcpy-server.jar".into(), String::new());
+        assert_eq!(screen.screen_server(), Err("integrity"));
+        let mut wrong = t.clone();
+        wrong.path = PathBuf::from(filename("adb"));
+        assert_eq!(wrong.verified(&c), Err("integrity"));
+        wrong.path = dir.path().join(filename("fastboot"));
+        std::fs::copy(&file, &wrong.path).unwrap();
+        assert_eq!(wrong.verified(&c), Err("integrity"));
+        std::fs::write(file.as_path(), b"changed").unwrap();
         assert_eq!(t.verified(&c), Err("integrity"));
         assert!(detect("../adb").is_none());
     }

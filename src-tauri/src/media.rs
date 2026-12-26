@@ -11,42 +11,146 @@ fn destination(ext: &str) -> Result<PathBuf> {
     let root = rfd::FileDialog::new().pick_folder().ok_or("cancelled")?;
     Ok(root.join(format!("4uTools-{}.{ext}", uuid::Uuid::new_v4())))
 }
-fn save(ext: &str, bytes: &[u8]) -> Result<Value> {
-    let p = destination(ext)?;
-    let mut f = fs::File::create_new(&p).map_err(|_| "io")?;
-    f.write_all(bytes)
-        .and_then(|_| f.sync_all())
+fn save(
+    p: &std::path::Path,
+    bytes: &[u8],
+    before_commit: impl FnOnce() -> Result<()>,
+) -> Result<Value> {
+    use std::io::{Read, Seek};
+    let mut tmp =
+        tempfile::NamedTempFile::new_in(p.parent().ok_or("invalid")?).map_err(|_| "io")?;
+    tmp.write_all(bytes)
+        .and_then(|_| tmp.as_file().sync_all())
+        .and_then(|_| tmp.rewind())
         .map_err(|_| "io")?;
-    if fs::read(&p).map_err(|_| "io")? != bytes {
+    let mut check = Vec::new();
+    tmp.as_file_mut()
+        .take(bytes.len() as u64 + 1)
+        .read_to_end(&mut check)
+        .map_err(|_| "io")?;
+    if check != bytes {
         return Err("verify");
     }
+    before_commit()?;
+    tmp.persist_noclobber(p).map_err(|_| "io")?;
     Ok(json!(p))
 }
-#[tauri::command]
-pub async fn export_report(preview: String) -> Result<Value> {
-    if preview.len() > 1048576
-        || serde_json::from_str::<Value>(&preview)
-            .map_err(|_| "invalid")?
-            .get("format")
-            != Some(&json!("4uTools/1"))
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Report {
+    format: String,
+    server: Option<String>,
+    authorization: Option<String>,
+    freshness: Option<String>,
+    facts: Option<ReportFacts>,
+    serial: Option<String>,
+    logs: Option<String>,
+}
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct ReportFacts {
+    manufacturer: Option<String>,
+    model: Option<String>,
+    product: Option<String>,
+    android: Option<String>,
+    api: Option<String>,
+    build: Option<String>,
+    patch: Option<String>,
+    abi: Option<String>,
+    resolution: Option<String>,
+    density: Option<String>,
+    battery: Option<i64>,
+    charge: Option<i64>,
+    health: Option<i64>,
+    temperature: Option<f64>,
+    capacity: Option<u64>,
+    available: Option<u64>,
+    uptime: Option<u64>,
+}
+fn validate_report(preview: &str) -> Result<Report> {
+    if preview.len() > 1048576 {
+        return Err("limit");
+    }
+    let report: Report = serde_json::from_str(preview).map_err(|_| "invalid")?;
+    if report.format != "4uTools/1"
+        || !matches!(
+            report.server.as_deref(),
+            None | Some("available" | "unavailable" | "conflict" | "invalid_response")
+        )
+        || !matches!(
+            report.freshness.as_deref(),
+            None | Some("current" | "last_known")
+        )
+        || !matches!(
+            report.authorization.as_deref(),
+            None | Some(
+                "authorized"
+                    | "unauthorized"
+                    | "disconnected"
+                    | "offline"
+                    | "bootloader"
+                    | "unknown"
+            )
+        )
+        || (report.authorization.is_some() && report.freshness.as_deref() != Some("current"))
+        || report
+            .serial
+            .as_deref()
+            .is_some_and(|s| !crate::device::valid_serial(s))
+        || report.logs.as_ref().is_some_and(|s| s.len() > 256 * 1024)
     {
         return Err("invalid");
     }
-    tauri::async_runtime::spawn_blocking(move || save("json", preview.as_bytes()))
-        .await
-        .map_err(|_| "internal")?
+    if let Some(facts) = &report.facts {
+        let fields = serde_json::to_value(facts).map_err(|_| "invalid")?;
+        for value in fields.as_object().ok_or("invalid")?.values() {
+            if value
+                .as_str()
+                .is_some_and(|s| s.len() > 512 || s.chars().any(char::is_control))
+            {
+                return Err("invalid");
+            }
+        }
+    }
+    Ok(report)
+}
+#[tauri::command]
+pub async fn export_report(preview: String, app: tauri::AppHandle) -> Result<Value> {
+    use tauri::Manager;
+    let report = validate_report(&preview)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = app.state::<crate::store::Store>();
+        let p = destination("json")?;
+        let words = crate::catalog(&db)?;
+        let mut subject = p.display().to_string();
+        for (included, key) in [
+            (report.logs.is_some(), "includeLogs"),
+            (report.serial.is_some(), "includeId"),
+            (report.facts.is_some(), "includeFacts"),
+        ] {
+            if included {
+                subject.push('\n');
+                subject.push_str(words[key].as_str().ok_or("internal")?);
+            }
+        }
+        crate::native_confirm(&db, "export", "privacyWarn", &subject)?;
+        save(&p, preview.as_bytes(), || Ok(()))
+    })
+    .await
+    .map_err(|_| "internal")?
 }
 pub fn workflow(j: &Job) -> Result<Value> {
     let r = &j.request;
     r.confirm()?;
     if r.kind == "screenshot" {
         j.authorize("screenshot", "privacyWarn", "")?;
+        let p = destination("png")?;
+        j.refresh()?;
         let png = j.adb(&["exec-out", "screencap", "-p"], 30)?;
         if !png.starts_with(b"\x89PNG\r\n\x1a\n") || !png.ends_with(b"IEND\xaeB\x60\x82") {
             return Err("verify");
         }
-        j.refresh()?;
-        return save("png", &png);
+        return save(&p, &png, || j.refresh().map(|_| ()));
     }
     if r.kind == "logs" {
         j.authorize("logs", "privacyWarn", "")?;
@@ -92,6 +196,13 @@ pub fn workflow(j: &Job) -> Result<Value> {
     }
     if !r.flag("control") {
         args.push("--no-control".into())
+    } else {
+        args.push("--no-clipboard-autosync".into())
+    }
+    match r.data.get("duration").and_then(Value::as_str) {
+        Some(v @ ("60" | "300" | "900" | "1800")) => args.push(format!("--time-limit={v}")),
+        None | Some("0") => (),
+        _ => return Err("invalid"),
     }
     args.push(
         if r.flag("audio") {
@@ -116,18 +227,29 @@ pub fn workflow(j: &Job) -> Result<Value> {
         .collect::<Result<Vec<_>>>()?
         .join(" · ");
     j.authorize("mirror", "screenNote", &options)?;
-    let device = j.refresh()?;
-    args.push(format!("--serial={}", device.serial));
-    if args
-        .iter()
-        .any(|a| !help.contains(a.split('=').next().unwrap_or_default()))
-    {
+    launch(j, &tool, &adb, &help, args, record, 8 * 3600)
+}
+fn launch(
+    j: &Job,
+    tool: &Tool,
+    adb: &Tool,
+    help: &str,
+    mut args: Vec<String>,
+    record: Option<PathBuf>,
+    limit: u64,
+) -> Result<Value> {
+    if !supports(help, "--serial") || args.iter().any(|a| !supports(help, a)) {
         return Err("unsupported");
     }
-    let argv = args.into_iter().map(OsString::from).collect();
+    let exe = tool.verified(&j.cancel)?;
+    let server = tool.screen_server()?;
+    let bridge = adb.verified(&j.cancel)?;
     if !adb_server::compatible() {
         return Err("server");
     }
+    let device = j.refresh()?;
+    args.push(format!("--serial={}", device.serial));
+    let argv = args.into_iter().map(OsString::from).collect();
     let result = std::thread::scope(|scope| {
         let (tx, rx) = std::sync::mpsc::channel::<()>();
         let watch = scope.spawn(move || {
@@ -144,14 +266,7 @@ pub fn workflow(j: &Job) -> Result<Value> {
             }
             Ok(())
         });
-        let result = run(
-            tool.verified(&j.cancel)?,
-            argv,
-            8 * 3600,
-            &j.cancel,
-            None,
-            Some(adb.verified(&j.cancel)?),
-        );
+        let result = run(exe, argv, limit, &j.cancel, None, Some((bridge, &server)));
         drop(tx);
         watch.join().map_err(|_| "internal")??;
         result
@@ -163,12 +278,27 @@ pub fn workflow(j: &Job) -> Result<Value> {
     }
     Ok(Value::Null)
 }
+fn supports(help: &str, arg: &str) -> bool {
+    let name = arg.split('=').next().unwrap_or_default();
+    help.lines()
+        .map(str::trim_start)
+        .filter(|l| l.starts_with('-'))
+        .any(|line| {
+            line.split(|c: char| c.is_whitespace() || matches!(c, '=' | ',' | '['))
+                .any(|v| v == name)
+        })
+}
 fn verify_recording(p: &std::path::Path) -> Result<()> {
     use std::io::Read;
     let mut file = fs::File::open(p).map_err(|_| "verify")?;
-    let mut header = [0; 4096];
-    let n = file.read(&mut header).map_err(|_| "verify")?;
+    let mut header = Vec::new();
+    Read::by_ref(&mut file)
+        .take(1024 * 1024)
+        .read_to_end(&mut header)
+        .map_err(|_| "verify")?;
+    let n = header.len();
     if n < 128
+        || !header.windows(4).any(|s| s == [0x1f, 0x43, 0xb6, 0x75])
         || !header.starts_with(&[0x1a, 0x45, 0xdf, 0xa3])
         || !header[..n].windows(8).any(|s| s == b"matroska")
         || !header[..n]
@@ -182,25 +312,152 @@ fn verify_recording(p: &std::path::Path) -> Result<()> {
 // The system file manager owns MTP enumeration, conflict UI and transfer results.
 // No renderer-provided shell names, URIs or executable paths.
 #[tauri::command]
-pub fn open_mtp() -> Result<()> {
+pub async fn open_mtp() -> Result<()> {
     #[cfg(windows)]
-    let (exe, args) = (
-        PathBuf::from(std::env::var_os("SystemRoot").ok_or("missing")?).join("explorer.exe"),
-        vec!["shell:MyComputerFolder"],
-    );
+    {
+        let exe =
+            PathBuf::from(std::env::var_os("SystemRoot").ok_or("missing")?).join("explorer.exe");
+        // Explorer is a persistent system process. Drop the Windows handle immediately.
+        std::process::Command::new(exe)
+            .arg("shell:MyComputerFolder")
+            .spawn()
+            .map(drop)
+            .map_err(|_| "unsupported")
+    }
     #[cfg(target_os = "linux")]
-    let (exe, args) = (PathBuf::from("/usr/bin/gio"), vec!["open", "computer:///"]);
-    let mut child = std::process::Command::new(exe)
-        .args(args)
-        .spawn()
-        .map_err(|_| "unsupported")?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            run(
+                std::path::Path::new("/usr/bin/gio"),
+                vec!["open".into(), "computer:///".into()],
+                10,
+                &Default::default(),
+                None,
+                None,
+            )
+            .map(drop)
+        })
+        .await
+        .map_err(|_| "internal")?
+    }
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[cfg(target_os = "linux")]
+    #[ignore = "requires isolated hosted Android emulator and verified upstream screen fixture"]
+    fn hosted_screen_adapter() {
+        use super::*;
+        use crate::{device::*, engine::*, store::Store};
+        use std::{
+            path::Path,
+            sync::{Arc, Mutex},
+        };
+        let var = |name: &str| std::env::var(name).unwrap();
+        assert!(var("QA_RUNNER") == "github-hosted" && var("GITHUB_ACTIONS") == "true");
+        let db = Store::open(Path::new(":memory:")).unwrap();
+        let devices = Arc::new(Mutex::new(DeviceRegistry::default()));
+        let snap = discover_devices(&devices);
+        assert!(
+            snap.devices.len() == 1
+                && snap.devices[0].serial == var("FOURUTOOLS_TEST_EMULATOR")
+                && snap.devices[0].serial.starts_with("emulator-")
+        );
+        let d = &snap.devices[0];
+        let j = Job {
+            db: &db,
+            queue: &Queue::default(),
+            plans: &Default::default(),
+            emit: &|_, _| {},
+            devices,
+            id: uuid::Uuid::new_v4().to_string(),
+            request: Request {
+                kind: "mirror".into(),
+                target: Some(DeviceTarget {
+                    device_id: d.device_id.clone(),
+                    session_generation: d.session_generation,
+                }),
+                confirmed: true,
+                data: Value::Null,
+            },
+            cancel: Default::default(),
+        };
+        let approved = |key: &str, hash: &str| {
+            let t = Tool::candidate(key, false).unwrap();
+            assert!(t.hash == var(hash));
+            t.approve(&db).unwrap()
+        };
+        let adb = approved("adb", "FOURUTOOLS_TEST_ADB_SHA256");
+        let tool = approved("scrcpy", "FOURUTOOLS_TEST_SCRCPY_SHA256");
+        assert!(
+            tool.companions.get("scrcpy-server") == Some(&var("FOURUTOOLS_TEST_SERVER_SHA256"))
+        );
+        let help = run(
+            tool.verified(&j.cancel).unwrap(),
+            vec!["--help".into()],
+            5,
+            &j.cancel,
+            None,
+            None,
+        )
+        .unwrap();
+        let help = String::from_utf8_lossy(&help);
+        assert!(supports(&help, "--no-clipboard-autosync"));
+        let path = tool.path.with_file_name("test.mkv");
+        assert!(!path.exists());
+        let mut args: Vec<String> = [
+            "--max-size=720",
+            "--video-bit-rate=2M",
+            "--max-fps=24",
+            "--no-control",
+            "--no-playback",
+            "--no-window",
+            "--require-audio",
+            "--time-limit=6",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        args.push(format!("--record={}", path.display()));
+        launch(&j, &tool, &adb, &help, args, Some(path), 60).unwrap();
+    }
+    #[test]
+    fn export_is_allowlisted() {
+        use super::validate_report;
+        let mut v = serde_json::json!({"format":"4uTools/1","facts":{"api":"34","available":1},"server":"available"});
+        assert!(validate_report(&v.to_string()).is_ok());
+        assert!(
+            validate_report(r#"{"format":"4uTools/1","facts":{"api":"1","api":"2"}}"#).is_err()
+        );
+        v["facts"]["private"] = serde_json::json!("x");
+        assert!(validate_report(&v.to_string()).is_err());
+        v["facts"] = serde_json::json!({"api":{"nested":true}});
+        assert!(validate_report(&v.to_string()).is_err());
+        v["facts"] = serde_json::json!({});
+        v["logs"] = serde_json::json!("a".repeat(262145));
+        assert!(validate_report(&v.to_string()).is_err());
+        assert!(validate_report(r#"{"format":"4uTools/1","extra":0}"#).is_err());
+    }
+    #[test]
+    fn cancelled_export_leaves_no_files_or_overwrites() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("export");
+        for issue in ["cancelled", "stale"] {
+            assert_eq!(super::save(&p, b"test", || Err(issue)), Err(issue));
+            assert_eq!(d.path().read_dir().unwrap().count(), 0);
+        }
+        super::save(&p, b"old", || Ok(())).unwrap();
+        assert!(super::save(&p, b"new", || Ok(())).is_err());
+        assert_eq!(std::fs::read(p).unwrap(), b"old");
+    }
+    #[test]
+    fn exact_help_option_required() {
+        assert!(!super::supports(
+            "  --record-format=fmt\n supports --record",
+            "--record=x"
+        ));
+        assert!(super::supports(" -r, --record=file", "--record=x"));
+    }
     #[test]
     fn refuses_large_non_video_file() {
         let f = tempfile::NamedTempFile::new().unwrap();
