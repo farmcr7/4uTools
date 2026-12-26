@@ -8,12 +8,12 @@ The device list now polls a local server. Failed observations preserve prior dat
 
 ## Local build outputs
 
-The Windows packages from code revision 469008fbda6299c35b90c19dcdab65c38654a654 were inspected locally. These SHA-256 values identify the unsigned files from this build only. Installer timestamps can vary on rebuild.
+The Windows packages from code revision 82bcd75da14b748c09bda962f80cf062a9dc2c77 were inspected locally. These SHA-256 values identify the unsigned files from this build only. Installer timestamps can vary on rebuild.
 
 | Under src-tauri/target/release/bundle | Bytes | SHA-256 |
 |---|---:|---|
-| nsis/4uTools_0.1.0_x64-setup.exe | 2969323 | `e844d7a93dd487604e01b8fd363baf1d2e356db0db981f07c62b238c78fa1f07` |
-| msi/4uTools_0.1.0_x64_en-US.msi | 5165056 | `90703b1408496ce8adc64cb725993e81d60094d414e29e9ff5e785d1e4a053db` |
+| nsis/4uTools_0.1.0_x64-setup.exe | 2972060 | `b90d1a2b912582944b6a4c474541de72272bdac53415cea3548cc33a8d5ad121` |
+| msi/4uTools_0.1.0_x64_en-US.msi | 5169152 | `b1379be50821849ba0b0b6f05a6817094f978943bd145a9f916a13f1860449e7` |
 
 Run `node scripts/check-evaluation.mjs` at the repository root with these local installers present to verify the recorded byte counts, SHA-256 digests, tracked application inputs and version agreement across npm, Cargo and Tauri. A different local build may have different bytes. This check provides no publisher authentication.
 

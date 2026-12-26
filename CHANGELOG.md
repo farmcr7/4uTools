@@ -144,3 +144,7 @@ Recorded installer digests for code 469008f. The local evaluation checker confir
 
 The maintainer authorized MIT for 4uTools contributors. Added LICENSE with the 2026 notice, aligned npm, Cargo and Tauri metadata and embedded the same text in About. Both Windows installer definitions include LICENSE.txt. Added byte comparisons to the hosted NSIS and Debian probes. Rebuilt both unsigned local installers. Rust, Clippy, TypeScript, 275 localization keys, npm audit, RustSec, inventory and supplementary notice checks passed. The pre-license run on 406f2c4 passed both desktop probes and the disposable emulator job. Preserve the third-party review and signing gates.
 
+## R1 development · MIT evaluation package digests
+
+The private MSI and NSIS from 82bcd75 match the recorded sizes and SHA-256 digests. The evaluation check also verified version consistency, MIT declarations, copyright notice and the bundle resource map. Check the latest PR #2 CI results for the packaged license comparison. No public binaries or tags.
+
