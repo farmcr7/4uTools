@@ -34,6 +34,9 @@ function Test-EvaluationLaunch {
     if (-not (Test-Path -LiteralPath $db)) { throw 'Missing local database' }
 }
 Invoke-EvaluationInstaller $setups[0].FullName
+if ((Get-FileHash -LiteralPath (Join-Path $install 'LICENSE.txt')).Hash -ne (Get-FileHash -LiteralPath 'LICENSE').Hash) {
+    throw 'Installed first-party license does not match the repository'
+}
 Test-EvaluationLaunch
 # Same-version reinstall and ordinary uninstall must preserve the metadata.
 $digest = (Get-FileHash -LiteralPath $db).Hash

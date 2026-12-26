@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import licenseText from "../LICENSE?raw";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -439,6 +440,11 @@ export default function App() {
             ) : page === "about" ? (
               <section>
                 <h2 dir="ltr">4uTools · 0.1.0</h2>
+                <details>
+                  <summary>{l("projectLicense")}</summary>
+                  <pre lang="en" dir="ltr">{licenseText}</pre>
+                  <p>{l("externalTerms")}</p>
+                </details>
                 {[
                   "aboutNote",
                   "privacy",

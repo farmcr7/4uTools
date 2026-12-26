@@ -118,7 +118,7 @@ The first expanded job stopped before SDK provisioning because IMAGE was scoped 
 
 ## R1 development · Notice reconciliation and installer evidence
 
-Regenerated the 391-entry inventory and checked the 547 local documents. Mapped all 70 local notice gaps to supplemental references. The collector now detects unmapped versions. Upstream license text and parent references are review material. The maintainer grant, final payload review and signing remain outstanding. Updated private installer hashes for 414b606 in docs/release.md.
+Regenerated the 391-entry inventory and checked the 547 local documents. Mapped all 70 local notice gaps to supplemental references. The collector now detects unmapped versions. Upstream license text and parent references are review material. The maintainer grant was pending at this revision. Final payload review and signing remain outstanding. Updated private installer hashes for 414b606 in docs/release.md.
 
 ## R1 development · Linux emulator roundtrip and screen qualification
 
@@ -139,4 +139,8 @@ Recorded installer digests for code 469008f. The local evaluation checker confir
 ## R1 development · Windows Server NSIS lifecycle
 
 [Windows Server 2022](https://github.com/farmcr7/4uTools/actions/runs/51978851168/job/160710514748) completed NSIS installation, application launch and shutdown, same-version reinstall, relaunch and ordinary uninstall with unchanged metadata during installer actions. This does not establish MSI or Windows 10/11 upgrade behavior.
+
+## R1 development · First-party MIT grant and packaged notice
+
+The maintainer authorized MIT for 4uTools contributors. Added LICENSE with the 2026 notice, aligned npm, Cargo and Tauri metadata and embedded the same text in About. Both Windows installer definitions include LICENSE.txt. Added byte comparisons to the hosted NSIS and Debian probes. Rebuilt both unsigned local installers. Rust, Clippy, TypeScript, 275 localization keys, npm audit, RustSec, inventory and supplementary notice checks passed. The pre-license run on 406f2c4 passed both desktop probes and the disposable emulator job. Preserve the third-party review and signing gates.
 

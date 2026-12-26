@@ -15,7 +15,7 @@ The [generated inventory](dependencies.json) lists 391 distinct locked npm and C
 
 The inventory includes MPL-2.0 components cssparser, cssparser-macros, dtoa-short, option-ext and selectors. Determine which covered files ship and provide corresponding source and notices as applicable. Preserve both licenses for conjunctive expressions including brotli and dpi. Account for Unicode data, LLVM exceptions, BSD and other permissive notices. Before redistribution collect the exact license texts, copyright notices, source offers and any installer-specific notices from the final payload. The current inventory is a review aid and does not complete this gate.
 
-The repository has no project-level LICENSE grant. Maintainer approval of the project license and copyright authority is required before representing these sources as licensed for downstream redistribution. No new license grant is made here.
+The maintainer approved [MIT](../LICENSE) for 4uTools contributors in 2026. Preserve the copyright and permission notice in copies and substantial portions. The application shows the original English license in About and includes LICENSE.txt in its resources. Third-party code, notices, Android tools and dependencies retain their own terms.
 
 ## Collecting notices
 

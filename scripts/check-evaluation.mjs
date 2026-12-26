@@ -28,6 +28,16 @@ const cargo = JSON.parse(
 ).packages.find((p) => p.name === "fourutools");
 
 const version = npm.version;
+for (const id of [
+  npm.license,
+  npmLock.packages[""].license,
+  tauri.bundle.license,
+  cargo?.license,
+]) {
+  assert.equal(id, "MIT", "Inconsistent first-party license");
+}
+assert.ok(read("LICENSE").includes(tauri.bundle.copyright));
+assert.equal(tauri.bundle.resources["../LICENSE"], "LICENSE.txt");
 assert.match(version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 for (const v of [
   npmLock.version,
@@ -48,6 +58,7 @@ execFileSync("git", [
   revision,
   "--",
   "src",
+  "LICENSE",
   "src-tauri",
   "package.json",
   "package-lock.json",

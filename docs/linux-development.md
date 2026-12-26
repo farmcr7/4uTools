@@ -1,6 +1,6 @@
 # Linux Development Prerequisites
 
-4uTools shares Rust application services and the React/TypeScript frontend across Windows and Linux. Ubuntu 24.04 x64 CI has exercised compilation, tests and Debian packaging. Hardware, installation, upgrades and other distributions remain unverified.
+4uTools shares Rust application services and the React/TypeScript frontend across Windows and Linux. [Ubuntu 24.04 x64 CI](https://github.com/farmcr7/4uTools/actions/runs/51980048726/job/160714185324) passed compilation, 39 default Rust tests, Debian packaging, extraction, a visible desktop window under Xvfb and a SQLite integrity check on 406f2c4. The virtual session reported GTK portal selection, PipeWire and RealtimeKit warnings. A separate [Android emulator run](https://github.com/farmcr7/4uTools/actions/runs/51980048752) exercised backend and upstream media operations. Hardware, installation, upgrades and other distributions remain unverified.
 
 ## Check the development environment
 

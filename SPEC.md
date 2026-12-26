@@ -6,6 +6,8 @@
 
 ## 1. Product statement
 
+First-party code is licensed under [MIT](LICENSE) by 4uTools contributors. The desktop exposes this notice in About and packages include LICENSE.txt. Review third-party terms independently.
+
 4uTools is a free and open-source, Windows-first desktop suite for managing Android devices through documented Android interfaces, with Linux planned as a shared platform. It brings device discovery, file transfer, app workflows, diagnostics, screen control, and carefully guided maintenance into one understandable workspace. It is an independent product; 3uTools is a reference for an approachable all-in-one experience, not a technical or brand template. 3uTools currently describes itself as an iPhone/iPad/iPod manager, which makes it an adjacent UX reference rather than an Android competitor ([3uTools](https://www.3u.com/news/articles/2624/how-to-download-install-3utools)).
 
 The product should be useful for consumers, repair and support technicians, developers, and Android enthusiasts without disguising the permissions or risks behind an action.
@@ -114,7 +116,7 @@ This table covers [R1 development](https://github.com/farmcr7/4uTools/pull/2) on
 | Apps | Partial | Primary-user inventory verified. Metadata depends on Android. Selected APKs checked with AAPT2. Android 14 emulator SDK tests cover installation, updates, split APKs, enable/disable and removal. Desktop interaction and device-policy QA remain open. |
 | Diagnostics | Implemented, partial QA | Offline connection reports, facts, bounded logcat, explicit screenshots, optional facts, editable logs with renewed consent on changes and opt-in identifiers in exact JSON preview. API 34 emulator PNG framing and logcat tested in memory. Privacy review remains necessary. |
 | Wireless and screen | Partial | Explicit IP pairing and connection, authorized endpoint disconnect, scrcpy settings and lifecycle. The UI checks approval and API level. The backend checks the local tool and requested flags at launch. Upstream video frames observed on Pixel. A separate emulator recording yielded decoded video and audio. Desktop-directed recording, playback, input and wireless pairing await end-to-end testing. |
-| Compatibility and release | Partial | About lists historical evidence scoped to a test environment and capability. Live sessions do not inherit certification. Windows and Ubuntu builds exercised. Signing, secondary hardware, installer lifecycle and license clearance open. |
+| Compatibility and release | Partial | About lists historical evidence scoped to a test environment and capability. Live sessions do not inherit certification. Windows and Ubuntu builds exercised. NSIS lifecycle passed on Windows Server 2022 and the extracted Debian application launched under Xvfb. Signing, secondary hardware, installer lifecycle and license clearance open. |
 | Root operations | **Not supported in current implementation** | Product direction remains no-root-first; future optional rooted operations are outside R1. |
 | Full-device backup, private app data extraction, arbitrary firmware repair | **Not supported as product promises** | Android/OEM limits and risk are described in the capability model; no implementation is planned for universal support. |
 

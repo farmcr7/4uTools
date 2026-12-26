@@ -20,7 +20,7 @@ The Device Center supports startup, four-second and manual discovery, English an
 - [x] Verify absolute socket deadlines, frame caps, bounded output, cancellation and inherited pipe cleanup on Windows.
 - [x] Run Rust and frontend checks and generate Windows x64 MSI and NSIS bundles.
 - [x] Lock dependency resolution and document tool provenance requirements. Local SHA-256, adjacent component and cached Windows signature checks implemented. Publisher pinning remains open.
-- [x] Validate Linux prerequisites, shared build, process groups and packaging on Linux.
+- [x] Validate Linux prerequisites, shared build, process groups, Debian packaging and extracted app startup on Linux.
 - [ ] Test multi-device state changes on physical devices across OEMs.
 - [ ] Complete independent review of PR #1.
 
@@ -60,7 +60,7 @@ Implement user-selected accessible-file backups with a versioned manifest, file 
 
 ## Milestone 6 — Release hardening
 
-**Open.** [Release gates](docs/release.md) include Windows client and MSI QA, independent security and licensing review, signing and manual update verification.
+**Open.** The maintainer approved MIT for first-party code. [Release gates](docs/release.md) include Windows client and MSI QA, independent security and licensing review, signing and manual update verification.
 
 Windows Server 2022 NSIS installation, same-version reinstall, launch and removal retained metadata in CI. Remaining work includes a signed Windows installer, Linux package channel, dependency inventory, update validation, crash-safe settings migrations, accessibility review, docs/help content, and clean install/upgrade/uninstall flows.
 

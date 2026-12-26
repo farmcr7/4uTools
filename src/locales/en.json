@@ -271,5 +271,7 @@
   "internal": "An internal operation failed. Check Activity before trying again.",
   "mdnsHelp": "This wireless session uses an mDNS service name. Use Wireless debugging on the phone to disconnect or forget this computer.",
   "needsApi": "Refresh device facts to check the Android API level before mirroring.",
-  "offlineReport": "You can export the available connection status. Logcat and screenshots require an authorized device and approved ADB."
+  "offlineReport": "You can export the available connection status. Logcat and screenshots require an authorized device and approved ADB.",
+  "projectLicense": "4uTools license · MIT",
+  "externalTerms": "Third-party components and separately installed tools retain their own licenses."
 }
