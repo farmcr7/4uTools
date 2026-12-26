@@ -9,6 +9,8 @@
 - [x] Check both dependency locks against available advisories. Verify the 391-version inventory, 206 runtime candidates and supplemental references. Confirm the release check rejects missing decisions.
 - [x] Build and signature-check synthetic APKs locally. Exercise SDK package lifecycle, Rust discovery and synthetic transfers, backup and restore, screenshot framing and bounded log capture on a disposable Android 14 emulator. Test the Rust scrcpy launch path with pinned tools, no input, a six-second recording and decoded audio and video. [Evidence on edee3e9](https://github.com/farmcr7/4uTools/actions/runs/51985819992).
 - [x] Produce private unsigned x64 Windows MSI and NSIS review packages. Inspect the MSI file table, verify local sizes and SHA-256 against the [evaluation record](release.md).
+- [x] [Ubuntu 24.04 amd64](https://github.com/farmcr7/4uTools/actions/runs/51987042945/job/160736388694) passed 54 default Rust tests and installed the review package. Verified both text resources, a visible window, SQLite v2 integrity, uninstall and metadata retention. GTK portal, RealtimeKit and PipeWire warnings remain.
+- [x] Windows Server 2022 [MSI](https://github.com/farmcr7/4uTools/actions/runs/51987042945/job/160736388431) and [NSIS](https://github.com/farmcr7/4uTools/actions/runs/51987042945/job/160736388966) passed installation, both notice comparisons, launch, same-version repair or reinstall, relaunch, removal and metadata retention on cd65d5e.
 - [ ] Obtain independent maintainer review of both PRs. Three read-only AI passes on the original R1 branch provided engineering findings. They do not represent review approval.
 
 ## Device and desktop matrix still required

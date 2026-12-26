@@ -1,7 +1,7 @@
 # 4uTools Handoff
 
 **Updated** 2026-12-26
-**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. Windows evaluation installers from a19e45c include provisional third-party notices. The disposable Android job passed a Rust roundtrip and supervised audio/video recording on edee3e9. Refer to the [acceptance list](docs/acceptance.md) for missing evidence. See the scoped evidence and warnings in [validation](docs/validation.md).
+**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. Windows evaluation installers from a19e45c include provisional third-party notices. On cd65d5e all three installer probes passed, including installed notice comparisons. The Android emulator passed the Rust roundtrip and supervised recording. Physical validation and third-party clearance remain open. Refer to the [acceptance list](docs/acceptance.md) for missing evidence. See the scoped evidence and warnings in [validation](docs/validation.md).
 
 ## Current decisions
 
@@ -139,4 +139,8 @@ Suppressed common sensitive log lines before IPC and kept manual review. Added a
 ## R1 development · Windows review package evidence
 
 Checked the private a19e45c installer sizes, SHA-256 digests, notice digest and versions against docs/release.md. Ubuntu on edee3e9 built its package but failed its new lifecycle probe. MSI and NSIS lifecycle passed on edee3e9. Verify the adjusted Debian name check and the installed third-party resource comparisons on the next CI run. The acceptance list tracks blocked hardware, release and review work.
+
+## R1 development · Hosted review package gates
+
+[Desktop verification](https://github.com/farmcr7/4uTools/actions/runs/51987042945) passed Windows MSI and NSIS maintenance and the Ubuntu 24.04 Debian lifecycle on cd65d5e. All three matched the local notice SHA-256. [Android verification](https://github.com/farmcr7/4uTools/actions/runs/51987042909) passed. Keep the [acceptance checklist](docs/acceptance.md) open for the client and device matrix, security and accessibility review, license clearance, tool provenance, signing and independent PR review.
 

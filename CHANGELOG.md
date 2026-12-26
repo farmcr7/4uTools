@@ -160,3 +160,7 @@ Suppressed common sensitive log lines before IPC and kept manual review. Added a
 
 Checked the private a19e45c installer sizes, SHA-256 digests, notice digest and versions against docs/release.md. Ubuntu on edee3e9 built its package but failed its new lifecycle probe. Verify the adjusted Debian name check and the installed third-party resource comparisons on the next CI run. The acceptance list tracks blocked hardware, release and review work.
 
+## R1 development · Hosted review package gates
+
+[Desktop verification](https://github.com/farmcr7/4uTools/actions/runs/51987042945) passed Windows MSI and NSIS maintenance and the Ubuntu 24.04 Debian lifecycle on cd65d5e. All three matched the local notice SHA-256. [Android verification](https://github.com/farmcr7/4uTools/actions/runs/51987042909) passed. Keep the [acceptance checklist](docs/acceptance.md) open for the client and device matrix, security and accessibility review, license clearance, tool provenance, signing and independent PR review.
+

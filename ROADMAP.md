@@ -62,7 +62,7 @@ Implement user-selected accessible-file backups with a versioned manifest, file 
 
 **Open.** The maintainer approved MIT for first-party code. [Release gates](docs/release.md) include Windows client and MSI QA, independent security and licensing review, signing and manual update verification.
 
-Windows Server 2022 NSIS and MSI installation, same-version reinstall or repair, launch and removal retained metadata in CI. The review packaging command checks the dependency inventory and includes provisional runtime references. Remaining work includes a signed Windows installer, Linux package channel, final payload clearance, update validation, crash-safe settings migrations, accessibility review, docs/help content, and clean install/upgrade/uninstall flows.
+Windows Server 2022 NSIS and MSI installation, same-version reinstall or repair, launch and removal retained metadata in CI. Ubuntu 24.04 now exercises installation, Xvfb startup, SQLite integrity and removal with retained metadata. The review packaging command checks the dependency inventory and includes provisional runtime references. Remaining work includes a signed Windows installer, Linux package channel, final payload clearance, update validation, crash-safe settings migrations, accessibility review, docs/help content, and clean install/upgrade/uninstall flows.
 
 **Exit:** release gates in [SPEC.md](SPEC.md) met; security review complete; known compatibility limitations published.
 

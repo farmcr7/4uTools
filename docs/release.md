@@ -19,7 +19,7 @@ Use `npm run package:review -- --bundles nsis,msi --ci -- --locked` for the eval
 
 Run `node scripts/check-evaluation.mjs` at the repository root with these local installers present to verify the recorded byte counts, SHA-256 digests, tracked application inputs and version agreement across npm, Cargo and Tauri. A different local build may have different bytes. This check provides no publisher authentication.
 
-The Windows executable is src-tauri/target/release/fourutools.exe. Linux CI produces a .deb in the runner workspace, with no public artifact retention.
+The Windows executable is src-tauri/target/release/fourutools.exe. Linux CI produces a .deb in the runner workspace, with no public artifact retention. [Ubuntu 24.04](https://github.com/farmcr7/4uTools/actions/runs/51987042945/job/160736388694) installed it, checked both notice files, opened a visible window under Xvfb, verified SQLite and removed the package with metadata intact. See [R1 acceptance](acceptance.md) for limitations.
 
 ## Upgrade and release gates
 
