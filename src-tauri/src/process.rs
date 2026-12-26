@@ -85,6 +85,14 @@ impl ProcessRunner {
         request: ProcessRequest,
         cancellation: &CancellationToken,
     ) -> Result<ProcessOutcome, ProcessFailure> {
+        self.run_input(request, cancellation, None)
+    }
+    pub fn run_input(
+        &self,
+        request: ProcessRequest,
+        cancellation: &CancellationToken,
+        input: Option<&[u8]>,
+    ) -> Result<ProcessOutcome, ProcessFailure> {
         let deadline = Instant::now() + request.timeout;
         if cancellation.is_cancelled() || request.timeout.is_zero() {
             return Ok(ProcessOutcome {
@@ -105,8 +113,18 @@ impl ProcessRunner {
         let mut command = Command::new(&request.executable);
         command
             .args(&request.args)
+            .env_remove("ADB_SERVER_SOCKET")
+            .env_remove("ANDROID_ADB_SERVER_PORT")
+            .env_remove("ANDROID_ADB_SERVER_ADDRESS")
+            .env_remove("ANDROID_SERIAL")
+            .env_remove("SCRCPY_SERVER_PATH")
+            .env_remove("ADB_TRACE")
             .envs(request.env.iter().cloned())
-            .stdin(Stdio::null())
+            .stdin(if input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         process_tree.configure(&mut command);
@@ -124,6 +142,21 @@ impl ProcessRunner {
             });
         }
 
+        // Only a six-digit pairing code and newline. Fits in an empty pipe.
+        if let Some(data) = input {
+            use std::io::Write;
+            if data.len() > 8
+                || !child
+                    .stdin
+                    .take()
+                    .is_some_and(|mut pipe| pipe.write_all(data).is_ok())
+            {
+                terminate_tree(&process_tree, &mut child);
+                return Err(ProcessFailure {
+                    kind: ProcessFailureKind::CaptureFailed,
+                });
+            }
+        }
         let Some(stdout) = child.stdout.take() else {
             terminate_tree(&process_tree, &mut child);
             return Err(ProcessFailure {

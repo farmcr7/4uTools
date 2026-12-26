@@ -56,3 +56,7 @@
 - ADB tool lookup is not protected by a provenance, checksum, or signature verification system.
 - There is no general redaction pipeline; support-bundle/log export remains out of scope.
 
+## R1 development · Runtime and device access
+
+Stacked on PR #1. Added SQLite schema v1 and interrupted-job recovery, a serialized cancellable queue, generation-bound queries, tool selection and digest approval, battery/display/storage queries and explicit wireless endpoints. Discovery no longer launches an unapproved binary. Tool trust is local approval, not publisher authentication. UI integration and hardware validation pending.
+

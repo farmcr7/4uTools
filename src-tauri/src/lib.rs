@@ -1,7 +1,16 @@
 mod adb_server;
+mod android;
 mod device;
+mod engine;
 mod errors;
 mod process;
+mod store;
+mod tools;
+use engine::{Job, Queue, Request};
+use serde_json::{json, Value};
+use store::Store;
+use tauri::{AppHandle, Manager};
+use tools::Tool;
 
 use device::{
     discover_devices, inspect_device as inspect_registered_device, Device, DeviceRegistry,
@@ -29,11 +38,107 @@ fn inspect_device(target: DeviceTarget, state: State<'_, AppState>) -> Result<De
     inspect_registered_device(&state.devices, target)
 }
 
+#[derive(Default)]
+struct Pending(Mutex<Option<Tool>>);
+
+#[tauri::command]
+async fn candidate(name: String, custom: bool, pending: State<'_, Pending>) -> store::Result<Tool> {
+    let tool = tauri::async_runtime::spawn_blocking(move || Tool::candidate(&name, custom))
+        .await
+        .map_err(|_| "internal")??;
+    *pending.0.lock().map_err(|_| "internal")? = Some(tool.clone());
+    Ok(tool)
+}
+#[tauri::command]
+async fn approve(app: AppHandle, tool: Tool) -> store::Result<Tool> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let t = app
+            .state::<Pending>()
+            .0
+            .lock()
+            .map_err(|_| "internal")?
+            .take()
+            .ok_or("invalid")?;
+        if t.name != tool.name || t.path != tool.path || t.hash != tool.hash {
+            return Err("invalid");
+        }
+        app.state::<Queue>()
+            .idle(|| t.approve(&app.state::<Store>()))
+    })
+    .await
+    .map_err(|_| "internal")?
+}
+#[tauri::command]
+fn settings(db: State<'_, Store>) -> store::Result<Value> {
+    Ok(
+        json!({"tools":tools::NAMES.iter().filter_map(|k|Tool::load(&db,k).ok()).collect::<Vec<_>>(),"theme":db.get("theme")?,"locale":db.get("locale")?,"welcome":db.get("welcome")?,"backup":db.get("backup")?,"platform":std::env::consts::OS}),
+    )
+}
+#[tauri::command]
+async fn preference(key: String, value: String, db: State<'_, Store>) -> store::Result<()> {
+    match (key.as_str(), value.as_str()) {
+        ("theme", "light" | "dark" | "system") | ("locale", "en" | "ar") | ("welcome", "done") => {
+            db.set(&key, &value)
+        }
+        ("backup", _) => {
+            let p = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().pick_folder())
+                .await
+                .map_err(|_| "internal")?
+                .ok_or("cancelled")?;
+            db.set("backup", p.to_str().ok_or("invalid")?)
+        }
+        _ => Err("invalid"),
+    }
+}
+#[tauri::command]
+fn history(db: State<'_, Store>) -> store::Result<Value> {
+    db.history()
+}
+#[tauri::command]
+fn cancel(id: String, q: State<'_, Queue>) -> store::Result<()> {
+    q.cancel(&id)
+}
+#[tauri::command]
+async fn operate(
+    app: AppHandle,
+    request: Request,
+    state: State<'_, AppState>,
+) -> store::Result<Value> {
+    let job = Job {
+        app,
+        id: uuid::Uuid::new_v4().to_string(),
+        request,
+        cancel: Default::default(),
+        devices: state.devices.clone(),
+    };
+    tauri::async_runtime::spawn_blocking(move || job.execute())
+        .await
+        .map_err(|_| "internal")?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            let dir = app.path().app_local_data_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            app.manage(Store::open(&dir.join("metadata.sqlite3")).map_err(std::io::Error::other)?);
+            Ok(())
+        })
+        .manage(Queue::default())
+        .manage(Pending::default())
         .manage(AppState::default())
-        .invoke_handler(tauri::generate_handler![list_devices, inspect_device])
+        .invoke_handler(tauri::generate_handler![
+            list_devices,
+            inspect_device,
+            candidate,
+            approve,
+            settings,
+            preference,
+            history,
+            cancel,
+            operate
+        ])
         .run(tauri::generate_context!())
         .expect("4uTools desktop runtime failed");
 }

@@ -1,20 +1,12 @@
 use crate::{
     adb_server::{discover_device_list, ServerError},
     errors::{AppError, ErrorCode},
-    process::{successful_exit, CancellationToken, ProcessRequest, ProcessRunner},
 };
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    env,
-    ffi::OsString,
-    path::PathBuf,
     sync::{Arc, Mutex},
-    time::Duration,
 };
-
-const VERSION_TIMEOUT: Duration = Duration::from_secs(2);
-const TOOL_OUTPUT_LIMIT: usize = 4096;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -108,6 +100,7 @@ impl DeviceRegistry {
                 Some(existing)
                     if existing.state != DeviceState::Disconnected
                         && existing.freshness == ObservationFreshness::Current
+                        && existing.state == device.state
                         && existing.transport_id == device.transport_id =>
                 {
                     existing.session_generation
@@ -147,9 +140,14 @@ impl DeviceRegistry {
 }
 
 pub fn discover_devices(registry: &Arc<Mutex<DeviceRegistry>>) -> DeviceSnapshot {
-    let adb = find_adb();
-    let adb_version = adb.as_ref().and_then(read_adb_version);
-    snapshot_from_observation(registry, discover_device_list(), adb.is_some(), adb_version)
+    static OBSERVE: Mutex<()> = Mutex::new(());
+    let _guard = OBSERVE.lock().unwrap_or_else(|e| e.into_inner());
+    snapshot_from_observation(
+        registry,
+        discover_device_list(),
+        crate::tools::detect("adb").is_some(),
+        None,
+    )
 }
 
 fn snapshot_from_observation(
@@ -235,53 +233,6 @@ fn target_for(device: &Device) -> DeviceTarget {
     }
 }
 
-fn read_adb_version(adb: &PathBuf) -> Option<String> {
-    let request = ProcessRequest {
-        executable: adb.clone(),
-        args: vec![OsString::from("version")],
-        env: Vec::new(),
-        timeout: VERSION_TIMEOUT,
-        stdout_limit: TOOL_OUTPUT_LIMIT,
-        stderr_limit: TOOL_OUTPUT_LIMIT,
-    };
-    let result = ProcessRunner
-        .run(request, &CancellationToken::default())
-        .ok()?;
-    if !successful_exit(&result) || result.stdout.truncated {
-        return None;
-    }
-    let stdout = String::from_utf8_lossy(&result.stdout.bytes);
-    Some(stdout.lines().take(2).collect::<Vec<_>>().join(" · "))
-}
-
-fn find_adb() -> Option<PathBuf> {
-    if let Some(configured) = env::var_os("FOURUTOOLS_ADB_PATH") {
-        let path = PathBuf::from(configured);
-        return path.is_file().then_some(path);
-    }
-
-    let executable = if cfg!(windows) { "adb.exe" } else { "adb" };
-    if let Ok(current_exe) = env::current_exe() {
-        for candidate in [
-            current_exe
-                .parent()
-                .map(|parent| parent.join("resources").join(executable)),
-            current_exe.parent().map(|parent| parent.join(executable)),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        }
-    }
-
-    env::split_paths(&env::var_os("PATH")?)
-        .map(|directory| directory.join(executable))
-        .find(|path| path.is_file())
-}
-
 fn parse_devices(output: &str) -> Result<Vec<Device>, ServerError> {
     // Reject the whole observation if even one row is ambiguous. Dropping rows
     // would turn invalid data into evidence that a known device disappeared.
@@ -309,7 +260,7 @@ fn parse_device_line(line: &str) -> Option<Device> {
         "unauthorized" => DeviceState::Unauthorized,
         "offline" => DeviceState::Offline,
         "bootloader" => DeviceState::Bootloader,
-        "recovery" | "sideload" => DeviceState::Bootloader,
+        "recovery" | "sideload" => DeviceState::Unknown,
         "unknown" | "connecting" | "authorizing" | "rescue" | "detached" => DeviceState::Unknown,
         "no" if fields.next() == Some("permissions") => DeviceState::Unknown,
         _ => return None,

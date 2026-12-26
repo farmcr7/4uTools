@@ -54,3 +54,7 @@ All meaningful product, architecture, and security changes are recorded here. Da
 - Added regressions for unavailable/conflicting/protocol ADB observations, successful empty observations, stale-target recovery, descendant-inherited pipes on timeout/cancellation, and slow-trickle socket responses.
 - Reconciled the product status matrix and implementation documents. Windows passed all 24 Rust tests, formatting, static checks and frontend build with 76 matching localization keys. Six library dead-code warnings remain. Linux build and real-device coverage remain unverified.
 
+## R1 development · Runtime and device access
+
+Stacked on PR #1. Added SQLite schema v1 and interrupted-job recovery, a serialized cancellable queue, generation-bound queries, tool selection and digest approval, battery/display/storage queries and explicit wireless endpoints. Discovery no longer launches an unapproved binary. Tool trust is local approval, not publisher authentication. UI integration and hardware validation pending.
+

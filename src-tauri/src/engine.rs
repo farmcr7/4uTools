@@ -1,0 +1,209 @@
+use crate::{
+    adb_server,
+    device::*,
+    process::CancellationToken,
+    store::{Result, Store},
+    tools::{self, Tool},
+};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::{
+    collections::VecDeque,
+    ffi::OsString,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tauri::{AppHandle, Emitter, Manager};
+
+#[derive(Default)]
+pub struct Queue(Mutex<VecDeque<(String, CancellationToken)>>);
+impl Queue {
+    pub fn cancel(&self, id: &str) -> Result<()> {
+        let q = self.0.lock().map_err(|_| "internal")?;
+        let (_, token) = q.iter().find(|e| e.0 == id).ok_or("invalid")?;
+        token.cancel();
+        Ok(())
+    }
+    pub fn idle<T>(&self, f: impl FnOnce() -> Result<T>) -> Result<T> {
+        let q = self.0.lock().map_err(|_| "internal")?;
+        if !q.is_empty() {
+            return Err("busy");
+        }
+        f()
+    }
+    fn enter(&self, id: &str, c: &CancellationToken) -> Result<Lease<'_>> {
+        let mut q = self.0.lock().map_err(|_| "internal")?;
+        if q.len() >= 32 || q.iter().any(|e| e.0 == id) {
+            return Err("busy");
+        }
+        q.push_back((id.to_string(), c.clone()));
+        Ok(Lease(self, id.into()))
+    }
+}
+struct Lease<'a>(&'a Queue, String);
+impl Lease<'_> {
+    fn wait(&self, c: &CancellationToken) -> Result<()> {
+        loop {
+            if c.is_cancelled() {
+                return Err("cancelled");
+            }
+            if self
+                .0
+                 .0
+                .lock()
+                .map_err(|_| "internal")?
+                .front()
+                .is_some_and(|e| e.0 == self.1)
+            {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+impl Drop for Lease<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut q) = self.0 .0.lock() {
+            q.retain(|e| e.0 != self.1)
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Request {
+    pub kind: String,
+    pub target: Option<DeviceTarget>,
+    #[serde(default)]
+    pub confirmed: bool,
+    #[serde(default)]
+    pub data: Value,
+}
+impl Request {
+    pub fn field(&self, k: &str) -> Result<&str> {
+        self.data[k].as_str().ok_or("invalid")
+    }
+    pub fn flag(&self, k: &str) -> bool {
+        self.data[k] == true
+    }
+    pub fn confirm(&self) -> Result<()> {
+        if !self.confirmed {
+            Err("confirm")
+        } else {
+            Ok(())
+        }
+    }
+}
+pub struct Job {
+    pub app: AppHandle,
+    pub id: String,
+    pub request: Request,
+    pub cancel: CancellationToken,
+    pub devices: Arc<Mutex<DeviceRegistry>>,
+}
+impl Job {
+    pub fn progress(&self, done: usize, total: usize) {
+        let _ = self
+            .app
+            .emit("progress", json!({"id":self.id,"done":done,"total":total}));
+    }
+    pub fn check(&self) -> Result<()> {
+        if self.cancel.is_cancelled() {
+            return Err("cancelled");
+        }
+        Ok(())
+    }
+    pub fn device(&self) -> Result<Device> {
+        self.check()?;
+        let t = self.request.target.as_ref().ok_or("target")?;
+        let d = inspect_device(&self.devices, t.clone()).map_err(|_| "stale")?;
+        if d.state != DeviceState::Authorized {
+            return Err("target");
+        }
+        Ok(d)
+    }
+    pub fn refresh(&self) -> Result<Device> {
+        discover_devices(&self.devices);
+        self.device()
+    }
+    pub fn adb(&self, args: &[&str], seconds: u64) -> Result<Vec<u8>> {
+        let adb = Tool::load(&self.app.state::<Store>(), "adb")?;
+        let path = adb.verified(&self.cancel)?;
+        let d = self.refresh()?;
+        if !adb_server::compatible() {
+            return Err("server");
+        }
+        // Serial is resolved from the immutable generation. Transport IDs also
+        // distinguish a reconnect of the same serial during a queued batch.
+        let mut argv: Vec<OsString> = if let Some(id) = d.transport_id {
+            vec!["-t".into(), id.into()]
+        } else {
+            vec!["-s".into(), d.serial.into()]
+        };
+        argv.extend(args.iter().map(OsString::from));
+        tools::run(path, argv, seconds, &self.cancel, None, None)
+    }
+    pub fn text(&self, args: &[&str]) -> Result<String> {
+        String::from_utf8(self.adb(args, 30)?)
+            .map(|s| s.trim_end().to_owned())
+            .map_err(|_| "invalid")
+    }
+    fn perform(&self) -> Result<Value> {
+        let k = self.request.kind.as_str();
+        if matches!(k, "pair" | "connect" | "disconnect") {
+            return crate::android::wireless(self);
+        }
+        self.refresh()?;
+        let value = match k {
+            "facts" => crate::android::facts(self),
+            _ => Err("invalid"),
+        }?;
+        self.refresh()?;
+        Ok(value)
+    }
+    pub fn execute(&self) -> Result<Value> {
+        let db = self.app.state::<Store>();
+        let q = self.app.state::<Queue>();
+        let lease = q.enter(&self.id, &self.cancel)?;
+        let kind = self.request.kind.as_str();
+        if !matches!(kind, "facts" | "pair" | "connect" | "disconnect") {
+            return Err("invalid");
+        }
+        let update = |status: &str| -> Result<()> {
+            db.job(&self.id, kind, status)?;
+            let _ = self.app.emit("job", json!({"id":self.id,"status":status}));
+            Ok(())
+        };
+        update("queued")?;
+        let result = lease.wait(&self.cancel).and_then(|_| {
+            update("running")?;
+            self.perform()
+        });
+        update(match result {
+            Ok(_) => "completed",
+            Err("cancelled") => "cancelled",
+            Err("stale" | "server" | "timeout") => "interrupted",
+            Err(_) => "failed",
+        })?;
+        result
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn queue_locks_cancels_and_releases() {
+        let q = Queue::default();
+        let a = CancellationToken::default();
+        let b = CancellationToken::default();
+        let first = q.enter("a", &a).unwrap();
+        first.wait(&a).unwrap();
+        assert_eq!(q.idle(|| Ok(())), Err("busy"));
+        let second = q.enter("b", &b).unwrap();
+        q.cancel("b").unwrap();
+        assert_eq!(second.wait(&b), Err("cancelled"));
+        drop(second);
+        drop(first);
+        q.idle(|| Ok(())).unwrap();
+    }
+}

@@ -22,6 +22,10 @@ pub fn discover_device_list() -> Result<String, ServerError> {
     query_service(DEFAULT_SERVER, "host:devices-l")
 }
 
+pub fn compatible() -> bool {
+    matches!(query_service(DEFAULT_SERVER,"host:version"),Ok(v) if v=="0029")
+}
+
 fn query_service(address: SocketAddr, service: &str) -> Result<String, ServerError> {
     query_service_with_timeout(address, service, REQUEST_TIMEOUT)
 }
