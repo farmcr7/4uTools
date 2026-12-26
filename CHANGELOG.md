@@ -58,3 +58,7 @@ All meaningful product, architecture, and security changes are recorded here. Da
 
 Stacked on PR #1. Added SQLite schema v1 and interrupted-job recovery, a serialized cancellable queue, generation-bound queries, tool selection and digest approval, battery/display/storage queries and explicit wireless endpoints. Discovery no longer launches an unapproved binary. Tool trust is local approval, not publisher authentication. UI integration and hardware validation pending.
 
+## R1 development · Desktop packaging path
+
+Added Windows NSIS and Linux Debian CI checks with a PNG conversion of the existing app icon. No binary upload or signing. Windows library tests passed 30/30 on the runtime batch, with unused-code warnings. CI outcome pending.
+

@@ -65,7 +65,7 @@ pub fn digest(path: &Path, c: &CancellationToken) -> Result<String> {
         }
         h.update(&buf[..n]);
     }
-    Ok(h.finalize().iter().map(|b|format!("{b:02x}")).collect())
+    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 pub fn run(
     path: &Path,
