@@ -56,6 +56,9 @@ Invoke-EvaluationInstaller $setups[0].FullName
 if ((Get-FileHash -LiteralPath (Join-Path $install 'LICENSE.txt')).Hash -ne (Get-FileHash -LiteralPath 'LICENSE').Hash) {
     throw 'Installed first-party license does not match the repository'
 }
+if ((Get-FileHash -LiteralPath (Join-Path $install 'THIRD-PARTY-NOTICES.txt')).Hash -ne (Get-FileHash -LiteralPath 'src-tauri/target/release/review/RUNTIME-NOTICES.txt').Hash) {
+    throw 'Installed review notices differ'
+}
 Test-EvaluationLaunch
 # Same-version reinstall and ordinary uninstall must preserve the metadata.
 $digest = (Get-FileHash -LiteralPath $db).Hash

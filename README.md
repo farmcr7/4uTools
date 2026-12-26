@@ -9,6 +9,7 @@
 - [Install and operate 4uTools](docs/guide.md)
 - [Development release notes](docs/release.md)
 - [Third-party notices](docs/notices.md)
+- [R1 acceptance record](docs/acceptance.md)
 
 ## Product and engineering documents
 
@@ -36,4 +37,6 @@ npm run tauri -- dev
 ```
 
 Discovery polls the existing loopback ADB server on port 5037. Start the server with official Android Platform Tools before connecting. Approve local tools in Settings after checking their origin. No device tools are bundled.
+
+For a private evaluation build use `npm run package:review -- --bundles nsis,msi --ci -- --locked` on Windows or substitute `deb` on Ubuntu. This validates the inventories and includes runtime reference texts. Plain Tauri builds omit those review materials. Neither workflow approves redistribution.
 

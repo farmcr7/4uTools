@@ -62,7 +62,7 @@ Implement user-selected accessible-file backups with a versioned manifest, file 
 
 **Open.** The maintainer approved MIT for first-party code. [Release gates](docs/release.md) include Windows client and MSI QA, independent security and licensing review, signing and manual update verification.
 
-Windows Server 2022 NSIS installation, same-version reinstall, launch and removal retained metadata in CI. Remaining work includes a signed Windows installer, Linux package channel, dependency inventory, update validation, crash-safe settings migrations, accessibility review, docs/help content, and clean install/upgrade/uninstall flows.
+Windows Server 2022 NSIS installation, same-version reinstall, launch and removal retained metadata in CI. The review packaging command checks the dependency inventory and includes provisional runtime references. Remaining work includes a signed Windows installer, Linux package channel, final payload clearance, update validation, crash-safe settings migrations, accessibility review, docs/help content, and clean install/upgrade/uninstall flows.
 
 **Exit:** release gates in [SPEC.md](SPEC.md) met; security review complete; known compatibility limitations published.
 
@@ -84,7 +84,7 @@ Every milestone updates docs, dependency inventory, platform compatibility notes
 | Output readers could block after parent exit | P0 | M1 polls both pipes without reader threads and limits cleanup after tree termination to 300 ms |
 | ADB socket timeout reset on partial reads | P1 | M1 uses one absolute deadline across all request phases |
 | Output was buffered before size checking | P0 | M1 caps retained data per stream and reports incomplete capture separately from truncation |
-| Truncation mistaken for redaction | P0 before support/log export | Stable error mapping, log editing and default exclusion exist. Review residual sensitive text before distribution |
+| Truncation mistaken for redaction | P0 before support/log export | Stable error mapping, pre-IPC masking of common sensitive lines, log editing and default exclusion exist. Review residual sensitive text before distribution |
 | Device discovery is manual only | P1 | Four-second polling added. Event-driven discovery remains follow-up |
 | Unauthorized/offline rows were called connected | P0 | M1 UI distinguishes states |
 | Dependency ranges and lockfile gaps | P1 | Exact frontend direct versions and npm/Cargo lockfiles in M1 |

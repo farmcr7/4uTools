@@ -139,6 +139,63 @@ pub async fn export_report(preview: String, app: tauri::AppHandle) -> Result<Val
     .await
     .map_err(|_| "internal")?
 }
+// Conservative line suppression happens before log text reaches IPC. A marker
+// may cover useful text. Free-form content still needs manual review.
+fn redact_capture(raw: &str, serial: &str) -> String {
+    let id = serial.to_ascii_lowercase();
+    let mut output = String::new();
+    for line in raw.lines() {
+        let text = line.to_ascii_lowercase();
+        let sensitive = (!id.is_empty() && text.contains(&id))
+            || [
+                "authorization",
+                "bearer ",
+                "cookie",
+                "token",
+                "password",
+                "passwd",
+                "apikey",
+                "api_key",
+                "api-key",
+                "secret",
+                "sessionid",
+                "session_id",
+                "serial",
+                "android_id",
+                "imei",
+                "imsi",
+                "ssid",
+                "/storage/",
+                "/sdcard/",
+                "/data/user/",
+                "content://",
+                "file://",
+                "http://",
+                "https://",
+                "@",
+            ]
+            .iter()
+            .any(|key| text.contains(key))
+            || text
+                .split(|c: char| !c.is_ascii_hexdigit() && c != '.' && c != ':')
+                .any(|v| {
+                    v.parse::<std::net::IpAddr>().is_ok()
+                        || v.rsplit_once(':')
+                            .is_some_and(|(host, _)| host.parse::<std::net::Ipv4Addr>().is_ok())
+                        || v.split(':').count() == 6 && v.split(':').all(|s| s.len() == 2)
+                        || (v.len() >= 10 && v.bytes().all(|c| c.is_ascii_digit()))
+                });
+        if !output.is_empty() {
+            output.push('\n');
+        }
+        if sensitive {
+            output.push_str("[…]");
+        } else {
+            output.push_str(line);
+        }
+    }
+    output
+}
 pub fn workflow(j: &Job) -> Result<Value> {
     let r = &j.request;
     r.confirm()?;
@@ -158,7 +215,11 @@ pub fn workflow(j: &Job) -> Result<Value> {
         if logs.len() > 256 * 1024 {
             return Err("limit");
         }
-        return Ok(json!(logs));
+        let filtered = redact_capture(&logs, &j.device()?.serial);
+        if filtered.len() > 256 * 1024 {
+            return Err("limit");
+        }
+        return Ok(json!(filtered));
     }
     let api = j
         .text(&["shell", "getprop", "ro.build.version.sdk"])?
@@ -420,6 +481,27 @@ mod tests {
         .collect();
         args.push(format!("--record={}", path.display()));
         launch(&j, &tool, &adb, &help, args, Some(path), 60).unwrap();
+    }
+    #[test]
+    fn common_secrets_suppressed_before_preview() {
+        let lines = [
+            "Boot completed",
+            "token: test",
+            "model fixture-id",
+            "a@example.invalid",
+            "192.0.2.1:8080",
+            "authorization value",
+            "/sdcard/demo",
+            "00:01:02:03:04:05",
+            "https://example.invalid/path",
+            "2001:db8::1",
+            "12345678901",
+            "Frame ready",
+        ];
+        let out = super::redact_capture(&lines.join("\n"), "FIXTURE-ID");
+        assert_eq!(out.lines().count(), lines.len());
+        assert_eq!(out.lines().filter(|v| *v == "[…]").count(), lines.len() - 2);
+        assert!(out.starts_with("Boot completed") && out.ends_with("Frame ready"));
     }
     #[test]
     fn export_is_allowlisted() {

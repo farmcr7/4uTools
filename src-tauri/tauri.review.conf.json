@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "../LICENSE": "LICENSE.txt",
+      "target/release/review/RUNTIME-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
+    }
+  }
+}

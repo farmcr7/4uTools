@@ -217,7 +217,7 @@
   "record": "Record MKV",
   "logs": "Read recent logcat",
   "screenshot": "Save screenshot",
-  "privacyWarn": "Logs and screenshots may expose personal information. Review the exact JSON preview. Remove private text before export.",
+  "privacyWarn": "Logs and screenshots may expose personal information. Common sensitive log lines are masked with […]. Review the exact JSON preview and remove remaining private text before export.",
   "includeId": "Include device identifier",
   "includeLogs": "Include edited logs",
   "export": "Export support JSON",

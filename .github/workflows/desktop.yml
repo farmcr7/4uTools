@@ -37,14 +37,10 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm audit
-      - if: runner.os == 'Linux'
-        run: |
-          node scripts/inventory.mjs --check
-          node scripts/collect-notices.mjs
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: cargo check --locked --manifest-path src-tauri/Cargo.toml
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - run: npm run tauri -- build --bundles ${{ matrix.bundle }} --ci -- --locked
+      - run: npm run package:review -- --bundles ${{ matrix.bundle }} --ci -- --locked
       - name: Check Windows installer lifecycle in the disposable Windows profile
         if: runner.os == 'Windows'
         timeout-minutes: 12

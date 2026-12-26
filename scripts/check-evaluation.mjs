@@ -66,7 +66,20 @@ execFileSync("git", [
   "tsconfig.json",
   "vite.config.ts",
   "scripts/check-locales.mjs",
+  "scripts/inventory.mjs",
+  "scripts/collect-notices.mjs",
+  "docs/dependencies.json",
+  "docs/runtime-candidates.json",
+  "docs/licenses",
 ]);
+const resources = manifest("src-tauri/tauri.review.conf.json").bundle.resources;
+const notice = "target/release/review/RUNTIME-NOTICES.txt";
+assert.equal(resources[notice], "THIRD-PARTY-NOTICES.txt");
+const reference = readFileSync(join("src-tauri", notice));
+assert.ok(
+  release.includes(createHash("sha256").update(reference).digest("hex")),
+  "Runtime notice digest mismatch",
+);
 const files = [
   "nsis/4uTools_" + version + "_x64-setup.exe",
   "msi/4uTools_" + version + "_x64_en-US.msi",

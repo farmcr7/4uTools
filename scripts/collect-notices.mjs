@@ -181,6 +181,40 @@ const candidates = new Set(
     JSON.parse(readFileSync("docs/runtime-candidates.json", "utf8")),
   ).flat(),
 );
+// Include both target graphs. Keep build-tool and missing-package diagnostic
+// lists outside the review installers. No registry paths or machine data.
+const selected = [...notices, ...supplemental].filter((doc) =>
+  candidates.has(doc.split(" | ")[0]),
+);
+const covered = new Set(selected.map((doc) => doc.split(" | ")[0]));
+const sourceIndex = [...candidates].sort().map((id) => {
+  if (!covered.has(id) || !inventory[id])
+    throw Error("Missing runtime notice for " + id);
+  const pkg = id.slice(id.indexOf("/") + 1),
+    separator = pkg.lastIndexOf("@");
+  const name = pkg.slice(0, separator),
+    version = pkg.slice(separator + 1);
+  const url = id.startsWith("cargo/")
+    ? "https://crates.io/api/v1/crates/" + name + "/" + version + "/download"
+    : "https://www.npmjs.com/package/" + name + "/v/" + version;
+  return id + "  " + url;
+});
+const payload = [
+  "4uTools development evaluation — third-party references",
+  "This review set covers possible Windows and Linux runtime components. Entries may include alternatives or dependencies absent from a given build. Third-party terms remain separate. Distribution review is pending.",
+  "Versioned source references (including MPL 2.0 option-ext)\n" +
+    sourceIndex.join("\n"),
+  ...selected,
+]
+  .join("\n\n--------\n\n")
+  .replaceAll("\r\n", "\n");
+writeFileSync(join(dir, "RUNTIME-NOTICES.txt"), payload);
+console.log(
+  "Runtime notice versions",
+  covered.size,
+  "SHA256",
+  createHash("sha256").update(payload).digest("hex"),
+);
 const unresolved = review.filter((row) => candidates.has(row.split(" | ")[0]));
 writeFileSync(join(dir, "RUNTIME-REVIEW.txt"), unresolved.join("\n") + "\n");
 console.log(

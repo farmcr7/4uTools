@@ -132,3 +132,7 @@ The private MSI and NSIS from 82bcd75 match the recorded sizes and SHA-256 diges
 
 Three independent read-only AI passes informed the session, tool, file, backup, diagnostic, screen, wireless and packaging fixes. Added read-only device comparisons, single-file portable import and expanded installer and Android probes. Windows passed 52 Rust tests with two attachment-dependent tests skipped, strict Clippy, TypeScript, 281 localization keys and both dependency audits. No authorized ADB sessions or active WPD entries at recheck. The new licensing gate rejects missing decisions as intended. Rebuild local packages and verify hosted runs before relying on them. PR approvals remain separate.
 
+## R1 development · Log privacy and review notices
+
+Suppressed common sensitive log lines before IPC and kept manual review. Added a locked review packaging command, versioned source references and installed notice comparisons. The private Windows MSI file table lists the 1,706,984-byte reference text alongside LICENSE.txt. Windows passed 53 Rust tests, strict Clippy, TypeScript, 281 localization keys and the APK build-only fixture. [Android on edee3e9](https://github.com/farmcr7/4uTools/actions/runs/51985819992) exercised the real Rust screen adapter and decoded 38 video and 237 audio frames. No physical device was available. See [R1 acceptance](docs/acceptance.md) for remaining checks.
+

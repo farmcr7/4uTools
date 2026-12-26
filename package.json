@@ -9,6 +9,7 @@
     "check:locales": "node scripts/check-locales.mjs",
     "check:linux-env": "bash scripts/check-linux-prereqs.sh",
     "build": "npm run check:locales && tsc -b && vite build",
+    "package:review": "node scripts/inventory.mjs --check && node scripts/collect-notices.mjs && tauri build --config src-tauri/tauri.review.conf.json",
     "tauri": "tauri"
   },
   "dependencies": {

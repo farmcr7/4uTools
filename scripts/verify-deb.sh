@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Inspect and launch the extracted Linux package on disposable hosted runners only.
-set -euo pipefail
+set -eEuo pipefail
+trap 'echo "Debian verification failed on line $LINENO" >&2' ERR
 [[ "$GITHUB_ACTIONS" == true && "$QA_RUNNER" == github-hosted && "$RUNNER_OS" == Linux ]]
 shopt -s nullglob
 packages=(src-tauri/target/release/bundle/deb/*.deb)
@@ -9,12 +10,18 @@ deb="${packages[0]}"
 [[ "$(dpkg-deb -f "$deb" Architecture)" == amd64 ]]
 [[ "$(dpkg-deb -f "$deb" Version)" == "$(node -p "require('./package.json').version")" ]]
 package="$(dpkg-deb -f "$deb" Package)"
-[[ "$package" == "4utools" || "$package" == "fourutools" ]]
+echo "Checking package $package"
+case "$package" in
+  4utools|4u-tools|fourutools) ;;
+  *) echo "Unexpected Debian package name" >&2; exit 1 ;;
+esac
 work="$(mktemp -d "$RUNNER_TEMP/desktop.XXXXXXXX")"
 dpkg-deb -x "$deb" "$work/root"
 license="$(find "$work/root" -type f -name LICENSE.txt -print -quit)"
 test -n "$license"
 cmp LICENSE "$license"
+notices="$(find "$work/root" -type f -name THIRD-PARTY-NOTICES.txt -print -quit)"
+cmp src-tauri/target/release/review/RUNTIME-NOTICES.txt "$notices"
 app="$work/root/usr/bin/fourutools"
 test -x "$app"
 # Restrict machine-wide installation to a disposable push runner on the suite branch.
@@ -24,6 +31,7 @@ if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/codex/r1-devic
   [[ "$(dpkg-query -W -f='${Status}' "$package")" == 'install ok installed' ]]
   cmp "$app" /usr/bin/fourutools
   cmp LICENSE "${license#"$work/root"}"
+  cmp src-tauri/target/release/review/RUNTIME-NOTICES.txt "${notices#"$work/root"}"
   app=/usr/bin/fourutools
 fi
 export XDG_DATA_HOME="$work/data"
