@@ -21,4 +21,6 @@ Before a third-party executable is bundled or downloaded, its reviewed manifest 
 
 The release pipeline must verify artifact size and SHA-256 against a reviewed manifest before extraction; verify an upstream signature where available and record whether it was valid; reject unexpected paths, links, or executable layout; and preserve license notices. A checksum proves bytes match the reviewed manifest, not that upstream is trustworthy. The manifest itself must be reviewed and protected with the signed application release. Updates must be atomic, retain rollback material, and never replace a tool while a dependent operation runs.
 
+The disposable CI video check uses only [the official Linux x86_64 v5.0.1 download](https://github.com/Genymobile/scrcpy/blob/v5.0.1/doc/linux.md) with its published SHA-256 pinned in scripts/verify-screen.sh. Only the two regular files named scrcpy and scrcpy-server are copied into a fresh hosted temporary directory. They are never packaged or uploaded.
+
 For user-installed tools, display the resolved path and detected version, but do not claim provenance verification. Do not fetch artifacts from unofficial mirrors. If a legal/provenance review or required verification is unavailable, keep the tool user-installed and do not bundle it. This design does not approve any particular Android Platform Tools or scrcpy redistribution.

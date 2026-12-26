@@ -36,7 +36,7 @@ Deliver user-selected MTP/ADB transport discovery, browse/list/transfer, conflic
 
 ## Milestone 3 — App management and diagnostics
 
-**Partial.** Inventory and support JSON implemented. Install/update/split and primary-user commands passed on a disposable API 34 emulator. Exercise desktop confirmation and policy handling on a test phone. Verify log removal and screenshot restrictions.
+**Partial.** Inventory and support JSON implemented. Install/update/split and primary-user commands passed on a disposable API 34 emulator. Exercise desktop confirmation and policy handling on a test phone. Emulator PNG framing and bounded logcat passed. Verify private-text removal, exports and secure-window restrictions.
 
 Add package inventory, APK install, conservative uninstall, logcat capture, screenshots where supported, and redacted support bundle export. Introduce a risk classifier and operation history before adding any mutating app actions.
 

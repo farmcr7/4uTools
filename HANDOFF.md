@@ -100,3 +100,7 @@ The first expanded job stopped before SDK provisioning because IMAGE was scoped 
 
 Regenerated the 391-entry inventory and checked the 547 local documents. Mapped all 70 local notice gaps to supplemental references. The collector now detects unmapped versions. Upstream license text and parent references are review material. The maintainer grant, final payload review and signing remain outstanding. Updated private installer hashes for 414b606 in docs/release.md.
 
+## R1 development · Linux emulator roundtrip and screen qualification
+
+[The expanded Android job](https://github.com/farmcr7/4uTools/actions/runs/51977738381) passed on a6d4256. A hosted Ubuntu runner exercised the Rust backend for device facts, package inventory, bounded logs, PNG capture, file browsing, transfer, backup and restore. Added a hosted-only scrcpy 5.0.1 recording test with pinned upstream checksum, explicit disposable target, no control, temporary output and decoded frame checks. No recordings are published.
+
