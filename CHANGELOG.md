@@ -86,3 +86,13 @@ Added native prompts for tool trust, package changes and conflict replacement. G
 
 RustSec flagged the original bundled SQLite and three unmaintained D-Bus dependencies. Pinned rusqlite 0.44.0 with libsqlite3-sys 0.41.0 and rfd 0.18.0. The repeated cargo-audit 0.23.0 scan of 403 locked dependencies reported no advisories. Regenerated the Windows/Linux and npm inventory with 391 entries. Linux desktop confirmation requires Zenity.
 
+## R1 development · Evaluation documentation
+
+Aligned product, architecture, handoff and security evidence with the stacked branch. Added operator guidance, test and packaging instructions, dependency and notice collection, local artifact hashes and explicit release blockers. Corrected scrcpy v5.0.1 attribution against the tagged upstream license. No binaries published.
+
+Added a disposable APK fixture generator and guarded emulator-only package probe. The build-only path verifies signatures and AAPT2 package identity without contacting a phone. Confirmed both CI jobs on c5a051b.
+
+## R1 development · Isolated package QA
+
+The Android 14 integration job provisions a disposable AVD on hosted Ubuntu, tests signed no-code APK fixtures and limits state changes to one randomly generated user package. Windows verified fixture generation only. No package was installed on the personal Pixel. Consult the CI run for device-side results.
+

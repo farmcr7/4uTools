@@ -1,0 +1,58 @@
+name: Disposable Android integration
+on:
+  push:
+    branches: [main, 'codex/r1-device-suite']
+  pull_request:
+    paths:
+      - '.github/workflows/android.yml'
+      - 'scripts/verify-packages.mjs'
+      - 'src-tauri/src/apps.rs'
+permissions:
+  contents: read
+jobs:
+  package-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Provision isolated Android 14 SDK fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          if [[ ! -w /dev/kvm ]]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          sdkmanager "$IMAGE" 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools' 'emulator' </dev/null
+          echo no | avdmanager create avd --name fourutoolsQA --package "$IMAGE" --device pixel_5
+        env:
+          IMAGE: system-images;android-34;google_apis;x86_64
+      - name: Verify install, update, user state, split APKs and removal
+        shell: bash
+        env:
+          FOURUTOOLS_TEST_EMULATOR: emulator-5584
+        run: |
+          set -euo pipefail
+          # Tool acquisition is managed by the hosted SDK. Pin bytes across this job.
+          adb="$ANDROID_HOME/platform-tools/adb"
+          export FOURUTOOLS_TEST_ADB_SHA256="$(sha256sum "$adb" | cut -d' ' -f1)"
+          export FOURUTOOLS_TEST_AAPT_SHA256="$(sha256sum "$ANDROID_HOME/build-tools/36.0.0/aapt2" | cut -d' ' -f1)"
+          "$adb" start-server
+          "$ANDROID_HOME/emulator/emulator" -avd fourutoolsQA -port 5584 -no-window -no-snapshot -no-boot-anim -no-audio -gpu software >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap '"$adb" -s "$FOURUTOOLS_TEST_EMULATOR" emu kill || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$emulator_pid"
+            if [[ "$("$adb" -s "$FOURUTOOLS_TEST_EMULATOR" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
+              node scripts/verify-packages.mjs
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Emulator boot timed out"
+          exit 1

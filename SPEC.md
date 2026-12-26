@@ -51,7 +51,7 @@ The UI must describe operation limits at the point of use and offer a way to ins
 
 ### Device sessions and compatibility claims
 
-Multi-device support is foundational. Devices may have independent USB or authenticated wireless sessions. Every operation must identify its device target in the backend request; backend code must not infer the target only from the UI's current selection. Use explicit ADB serial targeting. Conflicting operations on the same device must be serialized or rejected; safe independent work on separate devices may run concurrently. A disconnect or interruption is never a successful completion. Report batch results per device.
+Multi-device support is foundational. Devices may have independent USB or authenticated wireless sessions. Every operation must identify its device target in the backend request; backend code must not infer the target only from the UI's current selection. Resolve the serial from the immutable target. Prefer the corresponding ADB transport ID when available and use explicit serial targeting otherwise. Conflicting operations on the same device must be serialized or rejected; safe independent work on separate devices may run concurrently. A disconnect or interruption is never a successful completion. Report batch results per device.
 
 Compatibility claims use evidence labels: **Verified** means tested on the stated device/configuration; **Compatible** means expected based on confirmed capabilities but not fully tested; **Experimental** means available with known limitations; **Unsupported** means incompatibility is confirmed; **Unknown** means evidence is insufficient. Never label an untested device Verified. Explain unavailable capabilities when possible.
 
@@ -99,22 +99,22 @@ Manage approved versions of ADB, Fastboot, scrcpy, and future utilities. Record 
 
 ## 5.1 Current implementation status
 
-This table covers [PR #1](https://github.com/farmcr7/4uTools/pull/1). R1 requirements remain in effect.
+This table covers [R1 development](https://github.com/farmcr7/4uTools/pull/2) on the [M1 remediation](https://github.com/farmcr7/4uTools/pull/1). Requirements and release gates below remain in force. See [validation](docs/validation.md) for the scope of each observation.
 
-| Area | Status | Current evidence / boundary |
+| Area | Status | Current evidence and boundary |
 |---|---|---|
-| Desktop shell and Device Center | **Partially implemented** | Initial Tauri/React/Rust shell and overview UI exist; navigation cards are placeholders. |
-| ADB discovery | **Implemented for manual snapshots** | Startup and refresh query an existing local server using `host:devices-l`. The app distinguishes authorized, unauthorized, offline, bootloader and unknown states. Recovery and sideload currently share the bootloader label. No continuous monitoring or Fastboot discovery. |
-| Observation failures | **Implemented** | A valid complete list marks missing devices disconnected from ADB, including all previous devices if empty. A failure keeps the last known facts, marks them unverified and blocks target resolution. |
-| Device selection | **Implemented for read-only inspection** | Each request identifies the device and session generation. Rediscovery after a gap, reconnection or a changed transport ID requires a new generation. No device commands or operation engine yet. |
-| Process and socket limits | **Verified on Windows with test peers and helper processes** | One two-second ADB request budget, capped frames, bounded subprocess output and process tree cleanup on cancellation and timeout. See [architecture](ARCHITECTURE.md) for limits. |
-| Localization | **Implemented for Device Center** | English default, Arabic RTL, local preference where storage is available, localized counts, a date formatter and a check for missing keys and mismatched placeholders. There is no visible date field yet. |
-| Platform validation | **Partial** | Local Windows x64 MSI and NSIS builds. Linux build and packaging, installation testing and multi-OEM hardware coverage remain unverified. |
-| ADB tool setup and integrity | **Partially implemented** | ADB is found by environment variable, app-relative path, or PATH. There is no bundled tool, signature/hash verification, manifest, or provenance inventory. |
-| MTP discovery and file transfer | **Planned** | No MTP implementation; MTP-only devices are not shown. |
-| Selective Backup & Restore | **Planned** | User-selected accessible-file backups, versioned manifests/checksums, and safe restore are R1 requirements, but no backup engine exists. |
-| App management, Fastboot maintenance, diagnostics, wireless pairing, scrcpy | **Planned** | No feature implementation beyond roadmap/UI placeholders. |
-| Operation Engine, compatibility evidence model, tool manager, database, updates and signed releases | **Planned** | No centralized engine, evidence database, integrity enforcement, SQLite store, updater or signed release yet. |
+| Device Center | Implemented, partial hardware coverage | Startup, four-second and manual observations, explicit selection and masked serials. Pixel 5 facts and inventory tested on Windows. Recovery and sideload stay unknown. |
+| Session safety | Implemented with polling limits | Only a complete valid list establishes absence. Failed polls preserve last-known facts and block resolution. State, transport and recovery changes invalidate generations. A reconnect invisible to ADB between observations cannot be ruled out. |
+| Runtime | Implemented, partial | Serialized queue, UUIDs, cancellation, progress events, structured outcomes and SQLite history. Revalidate before commands and before completion. An app-data lock guards against concurrent instances. No automatic replay. |
+| Discovery and process bounds | Tested | Single two-second smart-socket budget, capped frames, bounded output and descendant cleanup tests on Windows and Ubuntu. See [limitations](SECURITY.md). |
+| Localization and settings | Implemented, partial QA | English default, Arabic RTL, persisted locale, themes, native pickers, localized dates/counts and catalog parity checks. Manual updates only. |
+| Tool management | Partial | User-approved paths, SHA-256 and version checks. External dependencies, publisher trust, managed updates and signing remain release work. |
+| Portable devices | Partial | Windows WPD count and Linux GVFS mount count. Native file manager owns browsing and transfers. No in-app MTP queue, object identity or verification yet. |
+| ADB file transfers and backup | Implemented, partial hardware coverage | Shared storage, recursive selection, conflict previews, staged files, checksums and verified selective restore. Pixel roundtrip passed with generated data. Device/OEM and interruption matrix open. |
+| Apps | Partial | Primary-user inventory verified. Metadata depends on Android. Selected APKs checked with AAPT2. Installation, updates, enable/disable and removal require disposable-device QA. |
+| Diagnostics | Implemented, partial QA | Facts, bounded logcat, explicit screenshots, editable logs and opt-in identifiers in exact JSON preview. No automatic guarantee of anonymization. |
+| Wireless and screen | Partial | Explicit IP pairing and connection, authorized endpoint disconnect, scrcpy settings and lifecycle. Upstream video frames observed separately. Recording, input, audio and wireless pairing await end-to-end testing. |
+| Compatibility and release | Partial | Evidence schema and scoped hardware observations, no automatic model certification. Windows and Ubuntu builds exercised. Signing, secondary hardware, installer lifecycle and license clearance open. |
 | Root operations | **Not supported in current implementation** | Product direction remains no-root-first; future optional rooted operations are outside R1. |
 | Full-device backup, private app data extraction, arbitrary firmware repair | **Not supported as product promises** | Android/OEM limits and risk are described in the capability model; no implementation is planned for universal support. |
 
@@ -149,8 +149,8 @@ Explicitly out of R1: universal full-device backup/restore; contacts/SMS/call hi
 - Risk language uses concrete effects (“This erases user data”) and names the exact target. Avoid vague “optimize” buttons.
 - Keyboard access, scalable text, high-contrast states, and no color-only status encoding.
 - User data and backups have explicit storage locations; first-run defaults are local and visible.
-- English is the default, Arabic is the secondary language, and layouts must be localization-ready for future languages and right-to-left presentation. The M1 Device Center implements these requirements for its current surface; later modules remain unimplemented.
-- All user-facing strings must come from centralized localization resources. Persist the user's selected language, use locale-aware date/number formatting, and detect missing translations. Backend errors use stable language-independent codes; the frontend maps them to localized messages. The current Device Center uses English/Arabic resources, persisted selection, direction switching, formatters, and a 76-key completeness check. Localization of unimplemented product areas is pending.
+- English is the default, Arabic is the secondary language, and layouts must be localization-ready for future languages and right-to-left presentation. All workspaces share one locale and direction.
+- All user-facing strings must come from centralized localization resources. Persist the user's selected language, use locale-aware date/number formatting, and detect missing translations. Backend errors use stable language-independent codes; the frontend maps them to localized messages. Catalog parity is checked during the production build.
 
 ## 8. Success measures
 

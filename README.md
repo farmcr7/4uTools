@@ -1,10 +1,14 @@
 # 4uTools
 
-4uTools is a free and open-source, Windows-first Android device management suite, with Linux planned as a shared platform. The product is designed around documented Android interfaces, visible permission requirements, and honest capability limits. macOS is out of current scope.
+4uTools is a free and open-source, Windows-first Android device management suite, with a shared Linux build. The product is designed around documented Android interfaces, visible permission requirements, and honest capability limits. macOS is out of current scope.
 
 ## Project status
 
-Milestone 1 is being implemented on `codex/milestone-1-core-infrastructure`. The app currently has a Tauri/React/Rust Device Center, manual refresh against an already-running local ADB server, typed ADB device states, session generations, explicit device inspection targets, a bounded subprocess boundary, and English/Arabic UI localization. This does not start, stop, or replace the ADB server. MTP transfers, selective backup/restore, app management, diagnostics, screen integration, tool integrity verification, and signed releases remain planned. Local Windows x64 MSI and NSIS builds have passed. Linux builds and real-device coverage remain unverified. See [HANDOFF.md](HANDOFF.md) for verified progress and remaining work.
+[R1 development](https://github.com/farmcr7/4uTools/pull/2) is stacked on [Milestone 1](https://github.com/farmcr7/4uTools/pull/1). This unsigned build is for review. It includes a bilingual device workspace, shared-file transfers, selective backups, app management, scrcpy integration, diagnostics and wireless setup. Review [validation and limitations](docs/validation.md) before use. The project is intended for open-source distribution. A project license grant is still required.
+
+- [Install and operate 4uTools](docs/guide.md)
+- [Development release notes](docs/release.md)
+- [Third-party notices](docs/notices.md)
 
 ## Product and engineering documents
 
@@ -20,7 +24,7 @@ Milestone 1 is being implemented on `codex/milestone-1-core-infrastructure`. The
 
 ## Platform and Android limitations
 
-Windows is the first platform. Linux compatibility is considered in shared architecture and is planned for validation. ADB requires Android-side debugging authorization. MTP requires supported USB file-transfer mode and host integration. Root, bootloader, private app data, full-device backup, and firmware behavior are device- and Android-dependent; the product does not promise universal access or repair. Details are in [SPEC.md](SPEC.md).
+Windows is the first platform. Ubuntu packaging runs in CI. Linux device behavior remains unverified. ADB requires Android-side debugging authorization. MTP requires supported USB file-transfer mode and host integration. Root, bootloader, private app data, full-device backup, and firmware behavior are device- and Android-dependent; the product does not promise universal access or repair. Details are in [SPEC.md](SPEC.md).
 
 ## Development setup
 
@@ -31,5 +35,5 @@ npm ci
 npm run tauri -- dev
 ```
 
-ADB discovery is currently manual and expects a compatible ADB server already listening on `127.0.0.1:5037`. The app does not take ownership of or launch that server. ADB executable lookup checks `FOURUTOOLS_ADB_PATH`, app-relative resources, then `PATH`; executable provenance and integrity are not yet verified. See the project documents for exact security limits and milestone status.
+Discovery polls the existing loopback ADB server on port 5037. Start the server with official Android Platform Tools before connecting. Approve local tools in Settings after checking their origin. No device tools are bundled.
 

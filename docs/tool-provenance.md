@@ -1,6 +1,10 @@
 # Approved Tool Provenance Manifest Design
 
-**Status:** Design only. 4uTools does not currently bundle tools and does not verify tool signatures or checksums before execution.
+**Local approval implemented.** The app discovers adb, fastboot, aapt2 and scrcpy or lets the user select the expected filename. Settings shows the full path and digest. A native approval allows the version probe. On acceptance SQLite stores name, path, version and SHA-256. A changed digest fails closed. Forget approval removes the stored entry. Source links and licenses describe the expected upstream, not authenticated provenance. No publisher signature or companion library verification is performed by the app. No binaries are bundled or auto-updated.
+
+ADB accepts protocol 1.0.41. Fastboot is limited to version detection. AAPT2 is used to inspect package name and version code. Screen Studio admits scrcpy 3–5 after version, help and API checks. These checks do not certify every release. See [notices](notices.md) and [validation](validation.md).
+
+**Future distribution requirements**
 
 Before a third-party executable is bundled or downloaded, its reviewed manifest entry should contain:
 
