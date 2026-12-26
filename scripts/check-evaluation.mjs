@@ -27,6 +27,9 @@ const cargo = JSON.parse(
   ),
 ).packages.find((p) => p.name === "fourutools");
 
+assert.equal(tauri.bundle.windows.allowDowngrades, false);
+assert.equal(tauri.bundle.windows.webviewInstallMode.type, "skip");
+assert.equal(tauri.bundle.windows.nsis.compression, "zlib");
 const version = npm.version;
 for (const id of [
   npm.license,
@@ -68,6 +71,7 @@ execFileSync("git", [
   "scripts/check-locales.mjs",
   "scripts/inventory.mjs",
   "scripts/collect-notices.mjs",
+  "scripts/clearance.mjs",
   "docs/dependencies.json",
   "docs/runtime-candidates.json",
   "docs/licenses",

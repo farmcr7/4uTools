@@ -7,6 +7,8 @@ shopt -s nullglob
 packages=(src-tauri/target/release/bundle/deb/*.deb)
 [[ "${#packages[@]}" == 1 ]]
 deb="${packages[0]}"
+sha256sum "$deb"
+stat -c '%s bytes %n' "$deb"
 [[ "$(dpkg-deb -f "$deb" Architecture)" == amd64 ]]
 [[ "$(dpkg-deb -f "$deb" Version)" == "$(node -p "require('./package.json').version")" ]]
 package="$(dpkg-deb -f "$deb" Package)"
@@ -27,7 +29,16 @@ test -x "$app"
 # Restrict machine-wide installation to a disposable push runner on the suite branch.
 if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/codex/r1-device-suite ]]; then
   ! dpkg-query -W "$package" >/dev/null 2>&1 || exit 1
+  # Same-payload fixture, not evidence of an earlier app's migration.
+  dpkg-deb -R "$deb" "$work/prior"
+  sed -i 's/^Version:.*/Version: 0.8.9/' "$work/prior/DEBIAN/control"
+  dpkg-deb --root-owner-group -b "$work/prior" "$work/prior.deb"
+  sudo apt-get -y --no-remove install "$work/prior.deb"
+  [[ "$(dpkg-query -W -f='${Version}' "$package")" == 0.8.9 ]]
   sudo apt-get -y --no-remove install "./$deb"
+  sudo dpkg --refuse-downgrade -i "$work/prior.deb"
+  [[ "$(dpkg-query -W -f='${Version}' "$package")" == "$(dpkg-deb -f "$deb" Version)" ]]
+  echo 'Same-payload Debian upgrade and explicit dpkg downgrade refusal verified.'
   [[ "$(dpkg-query -W -f='${Status}' "$package")" == 'install ok installed' ]]
   cmp "$app" /usr/bin/fourutools
   cmp LICENSE "${license#"$work/root"}"

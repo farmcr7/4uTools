@@ -36,6 +36,8 @@ jobs:
           bash scripts/check-linux-prereqs.sh
       - run: npm ci
       - run: npm run build
+      - if: matrix.bundle == 'nsis'
+        run: npm run test:ui
       - run: npm audit
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: cargo check --locked --manifest-path src-tauri/Cargo.toml

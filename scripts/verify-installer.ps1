@@ -20,13 +20,32 @@ if ($setups.Count -ne 1 -or (Test-Path -LiteralPath $install) -or (Test-Path -Li
     (Test-Path -LiteralPath 'HKCU:\Software\fourutools\4uTools')) {
     throw 'Expected one installer and an unused profile'
 }
-function Invoke-EvaluationInstaller([string]$Path) {
+$candidate = $setups[0].FullName
+$candidateHash = (Get-FileHash $candidate).Hash
+Write-Output "Candidate $($setups[0].Name) $($setups[0].Length) bytes SHA256 $candidateHash"
+$version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+# Exercise installer version rules with identical application payloads.
+node node_modules/@tauri-apps/cli/tauri.js bundle --config src-tauri/tauri.review.conf.json --config '{"version":"0.8.9"}' --bundles $Format --ci
+if ($LASTEXITCODE -ne 0 -or (Get-FileHash $candidate).Hash -ne $candidateHash) { throw 'Fixture build damaged candidate' }
+$old = $candidate.Replace("_$($version)_", '_0.8.9_')
+if ($old -eq $candidate -or !(Test-Path -LiteralPath $old)) { throw 'Fixture package missing' }
+function Assert-InstalledVersion([string]$Expected) {
+    $keys = if ($Format -eq 'nsis') {
+        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\4uTools'
+    } else {
+        'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    }
+    $entries = @(Get-ItemProperty -Path $keys | Where-Object DisplayName -eq '4uTools')
+    if ($entries.Count -ne 1 -or $entries[0].DisplayVersion -ne $Expected) { throw "Expected installed version $Expected" }
+}
+function Invoke-EvaluationInstaller([string]$Path, [switch]$Repair, [switch]$Reject) {
     $arguments = '/S'
     if ($Format -eq 'msi') {
-        $package = $setups[0].FullName
+        $package = $Path
         if ($Path -eq $uninstall) {
+            $package = $candidate
             $arguments = "/x `"$package`" /qn /norestart"
-        } elseif (Test-Path -LiteralPath $client) {
+        } elseif ($Repair) {
             $arguments = "/fa `"$package`" /qn /norestart"
         } else {
             $arguments = "/i `"$package`" /qn /norestart INSTALLDIR=`"$install`""
@@ -34,9 +53,11 @@ function Invoke-EvaluationInstaller([string]$Path) {
         $Path = Join-Path $env:SystemRoot 'System32\msiexec.exe'
     }
     $child = Start-Process -FilePath $Path -ArgumentList $arguments -WindowStyle Hidden -PassThru
-    if (-not $child.WaitForExit(180000) -or $child.ExitCode -ne 0) {
-        throw 'Installer did not exit successfully'
-    }
+    if (-not $child.WaitForExit(180000)) { throw 'Installer exceeded deadline' }
+    if ($Reject) {
+        $allowed = if ($Format -eq 'msi') { 1603,1638 } else { 1,2 }
+        if ($child.ExitCode -notin $allowed) { throw "Unexpected downgrade result $($child.ExitCode)" }
+    } elseif ($child.ExitCode -ne 0) { throw "Installer failed $($child.ExitCode)" }
 }
 function Test-EvaluationLaunch {
     $process = Start-Process -FilePath $client -WindowStyle Hidden -PassThru
@@ -52,7 +73,16 @@ function Test-EvaluationLaunch {
     }
     if (-not (Test-Path -LiteralPath $db)) { throw 'Missing local database' }
 }
-Invoke-EvaluationInstaller $setups[0].FullName
+Invoke-EvaluationInstaller $old
+Assert-InstalledVersion '0.8.9'
+Test-EvaluationLaunch
+$digest = (Get-FileHash -LiteralPath $db).Hash
+Invoke-EvaluationInstaller $candidate
+Assert-InstalledVersion $version
+Invoke-EvaluationInstaller $old -Reject
+Assert-InstalledVersion $version
+if ((Get-FileHash -LiteralPath $db).Hash -ne $digest) { throw 'Version changes altered metadata' }
+Write-Output "$Format package upgrade and downgrade refusal checked with same-payload fixture."
 if ((Get-FileHash -LiteralPath (Join-Path $install 'LICENSE.txt')).Hash -ne (Get-FileHash -LiteralPath 'LICENSE').Hash) {
     throw 'Installed first-party license does not match the repository'
 }
@@ -62,7 +92,7 @@ if ((Get-FileHash -LiteralPath (Join-Path $install 'THIRD-PARTY-NOTICES.txt')).H
 Test-EvaluationLaunch
 # Same-version reinstall and ordinary uninstall must preserve the metadata.
 $digest = (Get-FileHash -LiteralPath $db).Hash
-Invoke-EvaluationInstaller $setups[0].FullName
+Invoke-EvaluationInstaller $candidate -Repair
 if ((Get-FileHash -LiteralPath $db).Hash -ne $digest) { throw 'Reinstallation altered metadata' }
 Test-EvaluationLaunch
 $digest = (Get-FileHash -LiteralPath $db).Hash

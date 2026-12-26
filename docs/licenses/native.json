@@ -1,0 +1,50 @@
+{
+  "WebView2LoaderStatic.lib": {
+    "status": "conditional",
+    "component": "Microsoft.Web.WebView2 1.0.3800.47 x64 via webview2-com-sys 0.39.1",
+    "source": "https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3800.47",
+    "conditions": "BSD-3-Clause. Retain SDK license and notices, no endorsement. Matched SHA256 89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8."
+  },
+  "SQLite": {
+    "status": "conditional",
+    "component": "3.55.0 in libsqlite3-sys 0.41.0",
+    "source": "https://www.sqlite.org/copyright.html",
+    "conditions": "Public domain amalgamation. Recheck if extensions or upstream source change."
+  },
+  "NSIS": {
+    "status": "conditional",
+    "component": "3.13",
+    "source": "https://nsis.sourceforge.io/License",
+    "conditions": "zlib stub and compression. Preserve installer-nsis.txt and mark any source changes. Check template and exceptions on tool changes."
+  },
+  "NSIS plugin": {
+    "status": "conditional",
+    "component": "nsis_tauri_utils 0.6.1 x86-unicode",
+    "source": "https://github.com/tauri-apps/nsis-tauri-utils/releases/tag/nsis_tauri_utils-v0.6.1",
+    "conditions": "MIT selected. Retain installer-nsis-tauri-utils.txt. DLL SHA256 fc918620b9b0cf5166bf2d341e961c60a10b27161f668225e6bff41e5371a8b9."
+  },
+  "WiX": {
+    "status": "pending",
+    "component": "3.14.1",
+    "source": "https://github.com/wixtoolset/wix3/releases/tag/wix3141rtm",
+    "conditions": "MS-RL. Preserve installer-wix.txt. Check MSI embedded actions and applicable source and license obligations before distribution. Tool executables excluded."
+  },
+  "Compiler runtimes": {
+    "status": "pending",
+    "component": "Build-specific Rust standard library, MSVC and Linux native linkage",
+    "source": "https://github.com/rust-lang/rust/blob/master/COPYRIGHT",
+    "conditions": "Record final compiler and runtime build IDs and verify linked objects, redistribution grants, attribution and exceptions before shipping."
+  },
+  "System libraries": {
+    "status": "external",
+    "component": "Microsoft WebView2 Runtime and OS APIs, Linux distribution GTK, WebKitGTK, GLib, D-Bus, GVfs and dialog providers",
+    "source": "https://developer.microsoft.com/en-us/microsoft-edge/webview2/",
+    "conditions": "Installed separately under provider terms. Do not copy runtime, DLLs or Linux shared libraries into the package."
+  },
+  "Android tools": {
+    "status": "external",
+    "component": "Android Platform Tools, aapt and scrcpy with its runtime dependencies",
+    "source": "https://developer.android.com/studio/terms",
+    "conditions": "User-supplied versions. No bundling authorized. Review Google terms and scrcpy Apache-2.0 plus media dependency licenses before changing policy."
+  }
+}

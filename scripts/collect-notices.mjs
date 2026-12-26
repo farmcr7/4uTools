@@ -199,12 +199,72 @@ const sourceIndex = [...candidates].sort().map((id) => {
     : "https://www.npmjs.com/package/" + name + "/v/" + version;
   return id + "  " + url;
 });
+const extraTexts = [];
+for (const [component, relative] of [
+  ["cargo/regex-syntax@0.8.12", "src/unicode_tables/LICENSE-UNICODE"],
+  [
+    "cargo/rfd@0.18.0",
+    "src/backend/xdg_desktop_portal/window_identifier/LICENSE",
+  ],
+  ["cargo/wayland-protocols@0.32.13", "protocols/COPYING"],
+  ["cargo/option-ext@0.2.0", "Cargo.toml.orig"],
+  ["cargo/option-ext@0.2.0", "src/lib.rs"],
+  ["cargo/option-ext@0.2.0", "src/impl.rs"],
+]) {
+  const body = readFileSync(join(roots.get(component), relative), "utf8");
+  extraTexts.push(component + " | " + relative + "\n\n" + body);
+}
+for (const [name, sha] of [
+  [
+    "LICENSE",
+    "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55",
+  ],
+  [
+    "NOTICE",
+    "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90",
+  ],
+]) {
+  const doc = readFileSync("docs/licenses/webview2-sdk-" + name + ".txt");
+  if (createHash("sha256").update(doc).digest("hex") !== sha)
+    throw Error("Changed SDK text");
+  extraTexts.push(
+    "Microsoft.Web.WebView2 1.0.3800.47 | " +
+      name +
+      "\n\n" +
+      doc.toString("utf8"),
+  );
+}
+const loader = readFileSync(
+  join(
+    roots.get("cargo/webview2-com-sys@0.39.1"),
+    "x64/WebView2LoaderStatic.lib",
+  ),
+);
+if (
+  createHash("sha256").update(loader).digest("hex") !==
+  "89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8"
+)
+  throw Error("Unexpected WebView2 loader");
+for (const [component, sha] of [
+  [
+    "nsis-tauri-utils",
+    "29ac80422dbee6104256b5ce1d45950511fc2a17536f230936daf4c6ac05be39",
+  ],
+  ["nsis", "388357c1215ff403c5ebde3a5ecd273e68f8b79a579996775245d1ee65442aba"],
+  ["wix", "4004370957cfc16afa52582f0cbd56c98a2f00846d6dadc51c7c7ab0500c0000"],
+]) {
+  const doc = readFileSync("docs/licenses/installer-" + component + ".txt");
+  if (createHash("sha256").update(doc).digest("hex") !== sha)
+    throw Error("Changed installer notice " + component);
+  extraTexts.push("Installer | " + component + "\n\n" + doc.toString("utf8"));
+}
 const payload = [
   "4uTools development evaluation — third-party references",
   "This review set covers possible Windows and Linux runtime components. Entries may include alternatives or dependencies absent from a given build. Third-party terms remain separate. Distribution review is pending.",
   "Versioned source references (including MPL 2.0 option-ext)\n" +
     sourceIndex.join("\n"),
   ...selected,
+  ...extraTexts,
 ]
   .join("\n\n--------\n\n")
   .replaceAll("\r\n", "\n");
@@ -221,21 +281,8 @@ console.log(
   "Runtime candidates with supplemental references or missing notice",
   unresolved.length,
 );
-if (process.argv.includes("--release")) {
-  const decisions = JSON.parse(
-    readFileSync("docs/licenses/clearance.json", "utf8"),
-  );
-  for (const key of candidates) {
-    const row = decisions[key];
-    if (
-      !row?.reviewer ||
-      !row?.evidence ||
-      !["included", "excluded"].includes(row?.decision) ||
-      row.license !== inventory[key]
-    ) {
-      console.error("Release blocked: missing reviewed runtime decision", key);
-      process.exitCode = 1;
-      break;
-    }
-  }
-}
+execFileSync(
+  process.execPath,
+  ["scripts/clearance.mjs", ...process.argv.slice(2)],
+  { stdio: "inherit" },
+);
