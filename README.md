@@ -1,10 +1,10 @@
 # 4uTools
 
-4uTools is a free and open-source, Windows-first Android device management suite, with a shared Linux build. The product is designed around documented Android interfaces, visible permission requirements, and honest capability limits. macOS is out of current scope.
+4uTools is a Windows-first Android device management suite with a shared Linux build. The product is designed around documented Android interfaces, visible permission requirements, and honest capability limits. macOS is out of current scope.
 
 ## Project status
 
-[R1 development](https://github.com/farmcr7/4uTools/pull/2) is stacked on [Milestone 1](https://github.com/farmcr7/4uTools/pull/1). This unsigned build is for review. It includes a bilingual device workspace, shared-file transfers, selective backups, app management, scrcpy integration, diagnostics and wireless setup. Review [validation and limitations](docs/validation.md) before use. The project is intended for open-source distribution. A project license grant is still required.
+[R1 development](https://github.com/farmcr7/4uTools/pull/2) is stacked on [Milestone 1](https://github.com/farmcr7/4uTools/pull/1). This unsigned build is for review. It includes a bilingual device workspace, shared-file transfers, selective backups and offline inspection, app management, scrcpy integration, diagnostics and wireless setup. Review [validation and limitations](docs/validation.md) before use. The project is intended for open-source distribution. A project license grant is still required.
 
 - [Install and operate 4uTools](docs/guide.md)
 - [Development release notes](docs/release.md)

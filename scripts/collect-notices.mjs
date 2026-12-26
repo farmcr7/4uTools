@@ -1,5 +1,6 @@
 // Local release-review aid. Do not distribute without resolving the review list.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 const inventory = JSON.parse(readFileSync("docs/dependencies.json", "utf8"));
@@ -40,7 +41,82 @@ for (const [path, p] of Object.entries(packages)) {
   );
 }
 const notices = [],
-  review = [];
+  review = [],
+  supplemental = [],
+  missing = [];
+const sources = JSON.parse(readFileSync("docs/licenses/sources.json", "utf8"));
+const reviewed = new Map([
+  ["cargo/alloc-stdlib@0.3.0", "alloc-stdlib"],
+  ["cargo/dlopen2@0.8.2", "dlopen2"],
+  ["cargo/dlopen2_derive@0.4.3", "dlopen2"],
+  ["cargo/webview2-com@0.39.1", "webview2-rs"],
+  ["cargo/webview2-com-sys@0.39.1", "webview2-rs"],
+  ["cargo/webview2-com-macros@0.8.1", "webview2-rs"],
+  ["npm/fsevents@2.3.3", "fsevents"],
+]);
+function supplement(id) {
+  const key = reviewed.get(id);
+  if (key) {
+    const body = readFileSync(
+      "docs/licenses/" + key + ".txt",
+      "utf8",
+    ).replaceAll("\r\n", "\n");
+    const { source, otherSource, blob } = sources[key];
+    const gitBlob = createHash("sha1")
+      .update("blob " + Buffer.byteLength(body) + "\0")
+      .update(body)
+      .digest("hex");
+    if (gitBlob !== blob) throw Error("Changed supplemental notice for " + id);
+    return [source, otherSource, body].filter(Boolean).join("\n");
+  }
+  // These are reference texts pending review, never a distribution decision.
+  if (id === "cargo/selectors@0.41.0") {
+    const header = readFileSync(join(roots.get(id), "lib.rs"), "utf8").split(
+      "*/",
+    )[0];
+    if (!header.includes("mozilla.org/MPL/2.0/"))
+      throw Error("Review selectors license");
+    return (
+      header +
+      "*/\n" +
+      readFileSync(join(roots.get("cargo/cssparser@0.38.0"), "LICENSE"), "utf8")
+    );
+  }
+  if (id === "cargo/libappindicator-sys@0.10.0") {
+    const parent = roots.get("cargo/libappindicator@0.10.0");
+    const rev = (root) =>
+      JSON.parse(readFileSync(join(root, ".cargo_vcs_info.json"), "utf8")).git
+        .sha1;
+    if (rev(parent) !== rev(roots.get(id)))
+      throw Error("Check libappindicator revision");
+    return (
+      "Shared repository at " +
+      rev(parent) +
+      "\n" +
+      ["LICENSE-APACHE", "LICENSE-MIT"]
+        .map((name) => readFileSync(join(parent, name), "utf8"))
+        .join("\n")
+    );
+  }
+  for (const [prefix, version, parent] of [
+    ["npm/@esbuild/", "0.28.2", "npm/esbuild"],
+    ["npm/@rollup/rollup-", "4.71.1", "npm/rollup"],
+    ["npm/@tauri-apps/cli-", "2.13.1", "npm/@tauri-apps/cli"],
+  ]) {
+    const sibling = parent + "@" + version;
+    if (
+      id.startsWith(prefix) &&
+      id.endsWith("@" + version) &&
+      inventory[sibling] === inventory[id]
+    ) {
+      return (
+        "Optional build tool variant. See " +
+        sibling +
+        " notices and review the platform binary separately."
+      );
+    }
+  }
+}
 for (const [id, license] of Object.entries(inventory)) {
   const root = roots.get(id);
   if (!root) throw new Error("Refresh the dependency inventory first");
@@ -60,7 +136,18 @@ for (const [id, license] of Object.entries(inventory)) {
     if (e.code !== "ENOENT") throw e;
     files = [];
   }
-  if (!files.length) review.push(id + " | " + license);
+  if (!files.length) {
+    const extra = supplement(id);
+    if (extra) supplemental.push(id + " | " + license + "\n\n" + extra);
+    else missing.push(id);
+    review.push(
+      id +
+        " | " +
+        license +
+        " | " +
+        (extra ? "supplemental reference" : "missing"),
+    );
+  }
   for (const file of files) {
     const body = readFileSync(join(root, file), "utf8");
     if (body.includes("\0"))
@@ -75,7 +162,14 @@ writeFileSync(
   notices.join("\n\n--------\n\n"),
 );
 writeFileSync(join(dir, "REVIEW-REQUIRED.txt"), review.join("\n") + "\n");
+writeFileSync(
+  join(dir, "SUPPLEMENTAL-REFERENCES.txt"),
+  supplemental.join("\n\n--------\n\n"),
+);
 console.log({
   documents: notices.length,
   packagesWithoutLocalNotice: review.length,
+  supplementalReferences: supplemental.length,
+  missing,
 });
+if (missing.length) process.exitCode = 1;

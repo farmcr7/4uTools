@@ -96,3 +96,7 @@ Added Windows cached Authenticode status, DLL and scrcpy server digests, expecte
 
 The first expanded job stopped before SDK provisioning because IMAGE was scoped to the new compile step. Moved the image identifier to job scope and expanded pull request paths to include backend changes. The failure occurred before the test probe.
 
+## R1 development · Notice reconciliation and installer evidence
+
+Regenerated the 391-entry inventory and checked the 547 local documents. Mapped all 70 local notice gaps to supplemental references. The collector now detects unmapped versions. Upstream license text and parent references are review material. The maintainer grant, final payload review and signing remain outstanding. Updated private installer hashes for 414b606 in docs/release.md.
+

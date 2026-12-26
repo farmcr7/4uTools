@@ -8,12 +8,12 @@ The device list now polls a local server. Failed observations preserve prior dat
 
 ## Local build outputs
 
-The Windows packages from code revision c5a051b18edc2044684b324458ecae29a7a49b92 were inspected locally. These SHA-256 values identify the unsigned files from this build only. Installer timestamps can vary on rebuild.
+The Windows packages from code revision 414b60637f46e8cea8b3f337d53ea42a5c11fc11 were inspected locally. These SHA-256 values identify the unsigned files from this build only. Installer timestamps can vary on rebuild.
 
 | Under src-tauri/target/release/bundle | Bytes | SHA-256 |
 |---|---:|---|
-| nsis/4uTools_0.1.0_x64-setup.exe | 2944996 | `32a5b00aa32c3203e7793f83e487aeb9d22a10b8362204fa77f340832718a82b` |
-| msi/4uTools_0.1.0_x64_en-US.msi | 5128192 | `a1a295c690edd65f18dd8982c088c521099e42f79641e4fa7717e0bd957eb9e6` |
+| nsis/4uTools_0.1.0_x64-setup.exe | 2969696 | `7e66e35ead7096714dda829e3860a61f22b48d73e60e18e3e1c6e712e49defe1` |
+| msi/4uTools_0.1.0_x64_en-US.msi | 5173248 | `484c1e89010be899134f5811e9b52d500f28c5d97254a428b593c4e0662163e7` |
 
 The Windows executable is src-tauri/target/release/fourutools.exe. Linux CI produces a .deb in the runner workspace, with no public artifact retention.
 
