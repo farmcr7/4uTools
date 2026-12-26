@@ -32,7 +32,7 @@ deps="$(dpkg-deb -f "$deb" Depends)"
 while IFS= read -r -d '' item; do
   case "${item#"$work/root"}" in
     /usr/bin/fourutools|/usr/share/applications/*.desktop|/usr/share/icons/*.png|/usr/lib/*/LICENSE.txt|/usr/lib/*/THIRD-PARTY-NOTICES.txt) ;;
-    *) echo "Unexpected package content"; exit 1 ;;
+    *) echo "Unexpected package content under ${item#"$work/root"}"; exit 1 ;;
   esac
 done < <(find "$work/root" -type f -print0)
 ldd "$app" > "$work/links"
@@ -42,6 +42,7 @@ if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/codex/r1-devic
   ! dpkg-query -W "$package" >/dev/null 2>&1 || exit 1
   sudo apt-get -y --no-remove install "./$deb"
   cmp "$app" /usr/bin/fourutools
+  [[ ! -e /usr/lib/4uTools/gstreamer-1.0/libgsttauriasset.so ]]
   sudo dpkg --remove "$package"
   [[ ! -e /usr/bin/fourutools ]]
   echo 'Clean Debian installation and removal verified.'

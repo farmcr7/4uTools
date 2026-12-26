@@ -1,7 +1,7 @@
 # 4uTools Handoff
 
 **Updated** 2026-12-26
-**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. 0.9.0 review installers target code b3d76a4 in the target-specific directory. Run node scripts/check-evaluation.mjs on the original builder. See [qualification procedures](docs/qualification.md) before connecting lab devices. Physical validation and third-party clearance remain open. Refer to the [acceptance list](docs/acceptance.md) for missing evidence. See the scoped evidence and warnings in [validation](docs/validation.md).
+**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. 0.9.1 review installers target code 9177728 in the target-specific directory. Run node scripts/check-evaluation.mjs on the original builder. See [qualification procedures](docs/qualification.md) before connecting lab devices. Physical validation and third-party clearance remain open. Refer to the [acceptance list](docs/acceptance.md) for missing evidence. See the scoped evidence and warnings in [validation](docs/validation.md).
 
 Current release decision is blocked. Run the [lab matrix](docs/qualification.md), verify actual native redistribution evidence and retain only reviewed hashes for evaluation. Latest hosted checks are linked from PR #2. The development entries below are chronological.
 
@@ -36,7 +36,7 @@ Current release decision is blocked. Run the [lab matrix](docs/qualification.md)
 
 1. Obtain independent maintainer review of M1 and the stacked R1 branch. Preserve history and do not merge without approval.
 2. Repeat the physical Pixel checks after reconnecting a test phone. Exercise desktop package prompts on a disposable phone, plus physical multi-device, multi-OEM, wireless, MTP and Linux desktop validation. Exercise screen controls, audio and recording with non-sensitive content.
-3. Close the [remaining roadmap gates](ROADMAP.md), including in-app MTP parity, cancellation/partial-write recovery, evidence mapping, dependency and provenance review, licensing, installation/upgrade and signing.
+3. Close the [remaining roadmap gates](ROADMAP.md), including physical qualification of queued MTP transfers, cancellation/partial-write recovery, evidence mapping, dependency and provenance review, licensing, installation/upgrade and signing.
 
 ## Open risks
 
@@ -181,4 +181,8 @@ Added guarded v1/v2 metadata snapshots, v3 downgrade checks, repeated staged and
 ## R1 development · Private package review controls
 
 Added per-format manifest generation, Windows bundler input hash checks, pinned SQLite source and dedication, native gate negative tests, direct candidate installation before version fixtures, Windows WebView2 process and Debian payload checks. Local native scope tests passed. Packaging and hosted lifecycle results must be tied to the exact run. Six native decisions still block distribution.
+
+## R1 development · Linux package contents and UI verification
+
+Desktop run 52020847536 rejected an unexpected Debian member before installation. The Tauri CLI includes an asset playback plug-in unused by the application. Added a Linux-only preparation step to isolate the original, exclude that specific plug-in and rebuild and verify package metadata before a new review. A new hosted run is required. Added exact viewport tests at scales 1, 1.5 and 2, both theme text contrast, navigation focus, enabled form controls and repository Markdown links. The Android 14 job on 9177728 passed including split rejection, backend round trips and decoded recording.
 

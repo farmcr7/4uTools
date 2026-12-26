@@ -38,6 +38,7 @@ jobs:
       - run: npm run build
       - if: matrix.bundle == 'nsis'
         run: npm run test:ui
+      - run: node scripts/check-docs.mjs
       - run: node scripts/test-release.mjs
       - run: npm audit
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check

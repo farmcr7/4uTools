@@ -206,3 +206,7 @@ Added guarded v1/v2 metadata snapshots, v3 downgrade checks, repeated staged and
 
 Added per-format manifest generation, Windows bundler input hash checks, pinned SQLite source and dedication, native gate negative tests, direct candidate installation before version fixtures, Windows WebView2 process and Debian payload checks. Local native scope tests passed. Packaging and hosted lifecycle results must be tied to the exact run. Six native decisions still block distribution.
 
+## R1 development · Linux package contents and UI verification
+
+Desktop run 52020847536 rejected an unexpected Debian member before installation. The Tauri CLI includes an asset playback plug-in unused by the application. Added a Linux-only preparation step to isolate the original, exclude that specific plug-in and rebuild and verify package metadata before a new review. A new hosted run is required. Added exact viewport tests at scales 1, 1.5 and 2, both theme text contrast, navigation focus, enabled form controls and repository Markdown links. The Android 14 job on 9177728 passed including split rejection, backend round trips and decoded recording.
+

@@ -59,4 +59,8 @@ if (windows) {
 console.log("No literal builder home or workspace path found in executable.");
 const bundles = args.indexOf("--bundles");
 assert.ok(bundles >= 0, "Select the review formats explicitly");
+if (process.platform === "linux") {
+  assert.equal(args[bundles + 1], "deb");
+  execFileSync("bash", ["scripts/prepare-deb.sh", dir], { stdio: "inherit" });
+}
 writeReview(dir, args[bundles + 1].split(","));

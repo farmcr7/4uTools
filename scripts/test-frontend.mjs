@@ -23,6 +23,29 @@ const binary =
 assert.ok(binary && existsSync(binary), "Chrome or Edge required");
 async function exercise(catalogs) {
   const wait = () => new Promise((resolve) => setTimeout(resolve, 65));
+  function luminance(rgb) {
+    const [r, g, b] = rgb
+      .match(/\d+/g)
+      .slice(0, 3)
+      .map((n) => {
+        const v = Number(n) / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  function textContrast(el) {
+    let parent = el;
+    while (
+      parent &&
+      getComputedStyle(parent).backgroundColor === "rgba(0, 0, 0, 0)"
+    )
+      parent = parent.parentElement;
+    const bg = luminance(
+      getComputedStyle(parent || document.documentElement).backgroundColor,
+    );
+    const fg = luminance(getComputedStyle(el).color);
+    return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
+  }
   let step = "startup";
   const check = (cond) => {
     if (!cond) throw Error(step);
@@ -73,6 +96,10 @@ async function exercise(catalogs) {
           }),
         );
         check(document.activeElement === buttons[index]);
+        const style = getComputedStyle(buttons[index]);
+        check(
+          style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2,
+        );
       }
       for (const [index, page] of pages.entries()) {
         step = lang + "-" + page;
@@ -86,7 +113,7 @@ async function exercise(catalogs) {
         );
         check(document.documentElement.scrollWidth <= innerWidth + 1);
         for (const control of document.querySelectorAll(
-          "main button, main select, main input",
+          "main button, main select, main input, main textarea",
         )) {
           check(
             control.getAttribute("aria-label") ||
@@ -97,10 +124,38 @@ async function exercise(catalogs) {
         for (const control of document.querySelectorAll(
           "main button:enabled, main select:enabled, main input:enabled, main textarea:enabled",
         )) {
+          control.focus();
+          check(document.activeElement === control);
+          const box = control.getBoundingClientRect();
+          check(
+            box.left >= -1 && box.right <= innerWidth + 1 && box.height > 0,
+          );
           check(
             control.tabIndex >= 0 && control.getBoundingClientRect().width > 0,
           );
         }
+        const root = document.documentElement;
+        const previous = root.getAttribute("data-theme");
+        for (const theme of ["light", "dark"]) {
+          root.setAttribute("data-theme", theme);
+          for (const el of document.querySelectorAll(
+            "nav button, main :is(button:enabled, h1, h2, p, label, small, li)",
+          )) {
+            if (!el.textContent.trim() || !el.getClientRects().length) continue;
+            const ratio = textContrast(el);
+            step = [
+              lang,
+              page,
+              theme,
+              el.tagName,
+              Math.round(ratio * 100),
+            ].join("-");
+            check(ratio >= 4.5);
+          }
+        }
+        if (previous === null) root.removeAttribute("data-theme");
+        else root.setAttribute("data-theme", previous);
+        step = lang + "-" + page;
         if (page === "settings")
           check(document.body.textContent.includes(words.channel));
         if (page === "screen")
@@ -109,9 +164,9 @@ async function exercise(catalogs) {
           check(document.body.textContent.includes(words.wireStep2));
       }
     }
-    document.body.textContent = "FRONTEND_CHECK_PASS";
+    parent.document.body.textContent = "FRONTEND_CHECK_PASS_" + innerWidth;
   } catch {
-    document.body.textContent = "FRONTEND_CHECK_FAILED_" + step;
+    parent.document.body.textContent = "FRONTEND_CHECK_FAILED_" + step;
   }
 }
 const html = readFileSync("dist/index.html", "utf8").replace(
@@ -123,6 +178,17 @@ const html = readFileSync("dist/index.html", "utf8").replace(
     ")</script></body>",
 );
 const server = createServer((req, res) => {
+  const viewport = req.url.match(/^\/frame\/(\d{3,4})\/(\d{3})$/);
+  if (viewport) {
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    return res.end(
+      '<!doctype html><body><iframe style="border:0" width="' +
+        viewport[1] +
+        '" height="' +
+        viewport[2] +
+        '" src="/"></iframe></body>',
+    );
+  }
   if (req.url === "/") {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     return res.end(html);
@@ -142,6 +208,12 @@ const server = createServer((req, res) => {
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 try {
   for (const width of [760, 1220, 814, 610, 507, 380]) {
+    const scale =
+      width === 610 || width === 380
+        ? 2
+        : width === 814 || width === 507
+          ? 1.5
+          : 1;
     const dir = mkdtempSync(join(tmpdir(), "fourutools-ui-"));
     try {
       const child = spawn(
@@ -153,11 +225,17 @@ try {
           "--disable-background-networking",
           "--disable-extensions",
           "--user-data-dir=" + dir,
-          "--window-size=" + width + ",800",
+          "--window-size=1440,940",
+          "--force-device-scale-factor=" + scale,
           "--screen-info={1920x1080}",
           "--virtual-time-budget=9000",
           "--dump-dom",
-          "http://127.0.0.1:" + server.address().port + "/",
+          "http://127.0.0.1:" +
+            server.address().port +
+            "/frame/" +
+            width +
+            "/" +
+            Math.ceil(800 / scale),
         ],
         {
           timeout: 45000,
@@ -175,12 +253,15 @@ try {
       });
       assert.equal(code, 0);
       assert.ok(
-        out.includes("<body>FRONTEND_CHECK_PASS</body>"),
-        out.match(/FRONTEND_CHECK_FAILED_[\w-]+/)?.[0] || "No UI result",
+        out.includes("<body>FRONTEND_CHECK_PASS_" + width + "</body>"),
+        out.match(/FRONTEND_CHECK_(?:PASS|FAILED)_[\w-]+/)?.[0] ||
+          "No UI result",
       );
       console.log(
         width,
-        "px, 10 offline workspaces, English → Arabic → English passed",
+        "CSS px, scale " +
+          scale +
+          ", 10 offline workspaces, English → Arabic → English passed",
       );
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
