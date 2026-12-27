@@ -10,6 +10,10 @@ RC1 adds batch conflict choices, command sizing, authenticated-session checks at
 
 RC2 adds experimental folder transfer through WPD and mounted GVFS, APK set and inventory checks, storage revalidation, private migration snapshots, stricter recording inspection, explicit opt-in for device facts and keyboard navigation. Direct installation, upgrade and rollback cases are distinct. See [qualification](qualification.md).
 
+## Scope of recorded outputs
+
+The local hashes below identify the earlier RC2 build. Subsequent browser and portable-transfer remediation changed source inputs. The evaluation verifier must reject reuse of these local hashes for that new source. See [validation](validation.md) and [PR #2](https://github.com/farmcr7/4uTools/pull/2) for separate hosted builds. A retained replacement candidate needs a fresh manifest, hashes and explicit review.
+
 ## Local build outputs
 
 Use only the target-specific directory below. Intermediate 0.9.0 installers in the default Windows release directory are superseded. The MSI there includes a stale DLL. The current File table check rejects it.

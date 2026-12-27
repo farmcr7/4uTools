@@ -98,3 +98,7 @@ Private review builds remap Rust source paths and reject literal local home and 
 
 MTP keys are scoped to one application process, independent of ADB. Never infer device identity from a model label. Use trusted host folders and one phone if ambiguous. Treat provider results and filenames as untrusted. A lost commit acknowledgment, partial device file or committed prefix needs operator inspection. No rollback or blind cleanup is attempted.
 
+### Portable cancellation and data recovery
+
+A timeout bounds waiting for the portable worker. A still-running provider may finish a previously issued write. The owning thread keeps the queue reservation, including during COM release. Never share a provider object across apartments or force unmount. Uncommitted WPD streaming errors attempt Revert. Lost confirmations, committed prefixes, filesystem exhaustion and external mutation produce an uncertain outcome. Review Activity and both destinations before any new operation. Path and checksum observations are not atomic against a concurrent writer. No automatic remote deletion or replay. Normal closure can remain blocked by a permanently stuck provider.
+

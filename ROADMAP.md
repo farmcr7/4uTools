@@ -84,9 +84,13 @@ Implemented in 0.9.0 for review are explicit conflict policies, bounded path exp
 
 0.9.1 adds experimental native tree transfers, stronger publication and package checks, metadata rollback material, opt-in facts and explicit failure tests for the distribution gate. See the [RC2 evidence](docs/validation.md) and [native review packet](docs/notices.md).
 
-1. Complete provider qualification. Measure abort latency on locked, disconnected and full devices. Isolate blocking native calls if drivers can strand a job. Preserve the committed prefix and require fresh preview before retry.
+1. Complete provider qualification. Measure abort latency on locked, disconnected and full devices. Caller waits now end independently while blocked workers retain ownership. Assess process isolation only with a safe crash-recovery and ownership protocol. Preserve the committed prefix and require fresh preview before retry.
 2. Run the physical matrix and genuine previous-version upgrades on client systems, including assistive technology and missing WebView2. Keep emulator, fake-provider and same-payload results separate.
 3. Resolve six native decisions on retained final binaries, obtain independent approval and sign only after authorization. No automatic release from CI.
+
+### RC2 targeted follow-up
+
+Implemented the browser readiness handshake, bounded caller waits, exclusive native cleanup and uncertain-transfer history. Regression evidence is in [validation](docs/validation.md). PR merge-context and push checks are separate acceptance requirements. Record both against the same head in PR #2. Hard driver termination, recovery from a permanently wedged provider, real phone coverage and third-party clearance remain open.
 
 ## Audit remediation mapping
 

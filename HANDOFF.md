@@ -1,7 +1,7 @@
 # 4uTools Handoff
 
-**Updated** 2026-12-26
-**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. 0.9.1 review installers target code 13fa3e3 in the target-specific directory. Run node scripts/check-evaluation.mjs on the original builder. See [qualification procedures](docs/qualification.md) before connecting lab devices. Physical validation and third-party clearance remain open. Refer to the [acceptance list](docs/acceptance.md) for missing evidence. See the scoped evidence and warnings in [validation](docs/validation.md).
+**Updated** 2026-12-27
+**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. RC2 follow-up application revision c6759f6 requires fresh package evidence. The private 13fa3e3 installers are historical. Expect the evaluation verifier to reject source drift until a new candidate is retained and reviewed. See [qualification procedures](docs/qualification.md) before connecting lab devices. Physical validation and third-party clearance remain open. Refer to the [acceptance list](docs/acceptance.md) for missing evidence. See the scoped evidence and warnings in [validation](docs/validation.md).
 
 Current release decision is blocked. Run the [lab matrix](docs/qualification.md), verify actual native redistribution evidence and retain only reviewed hashes for evaluation. Latest hosted checks are linked from PR #2. The development entries below are chronological.
 
@@ -201,4 +201,8 @@ PR desktop run 52022283304 failed before the first locale switch. A first-render
 ## RC2 follow-up · Portable transfer supervision and recovery
 
 One owning worker now handles each portable call. A waiting caller can report an unresolved stop without abandoning ownership. The queue and normal exit stay guarded until native cleanup. Added short-write cancellation checks, repeat tree verification, partial-operation history, conservative crash warnings and bilingual guidance. Windows passed 78 default Rust tests, strict Clippy and five consecutive full browser runs. An extra WPD enumeration found zero devices. Physical MTP and distribution remain blocked.
+
+## RC2 targeted verification
+
+See [validation](docs/validation.md) for reproduction, local Windows checks and provider limits. Verify both push and PR merge contexts in the PR #2 evidence. Keep M3 and M4, native distribution and signing open. Do not reuse the historical RC2 hashes.
 

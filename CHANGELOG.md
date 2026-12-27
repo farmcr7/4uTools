@@ -226,3 +226,5 @@ PR desktop run 52022283304 failed before the first locale switch. A first-render
 
 One owning worker now handles each portable call. A waiting caller can report an unresolved stop without abandoning ownership. The queue and normal exit stay guarded until native cleanup. Added short-write cancellation checks, repeat tree verification, partial-operation history, conservative crash warnings and bilingual guidance. Windows passed 78 default Rust tests, strict Clippy and five consecutive full browser runs. An extra WPD enumeration found zero devices. Physical MTP and distribution remain blocked.
 
+Documented the RC2 follow-up's ownership, caller wait and recovery limits, separate CI event evidence and two physical qualification cases. The prior local Windows package hashes remain scoped to 13fa3e3.
+
