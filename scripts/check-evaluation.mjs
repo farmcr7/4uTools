@@ -88,6 +88,34 @@ assert.ok(
   release.includes(createHash("sha256").update(reference).digest("hex")),
   "Runtime notice digest mismatch",
 );
+const root = "src-tauri/target/x86_64-pc-windows-msvc/release";
+const manifestPath = join(root, "review", "manifest-" + version + ".json");
+const evidence = manifest(manifestPath);
+assert.equal(evidence.revision, revision);
+assert.equal(evidence.version, version);
+assert.equal(evidence.dirty, false);
+assert.equal(evidence.distribution, "blocked");
+function measured(path) {
+  const bytes = readFileSync(path);
+  return {
+    bytes: bytes.length,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+  };
+}
+assert.ok(release.includes(measured(manifestPath).sha256), "Stale manifest");
+assert.deepEqual(evidence.binary, measured(join(root, "fourutools.exe")));
+for (const path of [
+  "package-lock.json",
+  "src-tauri/Cargo.lock",
+  "src-tauri/tauri.conf.json",
+  "src-tauri/tauri.review.conf.json",
+  "docs/licenses/clearance.json",
+  "docs/licenses/native.json",
+  "LICENSE",
+  "src-tauri/" + notice,
+]) {
+  assert.deepEqual(evidence.inputs[path], measured(path), path);
+}
 const files = [
   "nsis/4uTools_" + version + "_x64-setup.exe",
   "msi/4uTools_" + version + "_x64_en-US.msi",
@@ -111,6 +139,7 @@ for (const file of files) {
       { stdio: "inherit" },
     );
   }
+  assert.deepEqual(evidence.packages[file.split("/")[1]], measured(path));
   const data = readFileSync(path);
   const digest = createHash("sha256").update(data).digest("hex");
   const expected = ["", file, data.length, "`" + digest + "`", ""]

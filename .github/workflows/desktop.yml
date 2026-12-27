@@ -36,13 +36,14 @@ jobs:
           bash scripts/check-linux-prereqs.sh
       - run: npm ci
       - run: npm run build
-      - if: matrix.bundle == 'nsis'
+      - if: matrix.bundle == 'nsis' || runner.os == 'Linux'
         run: npm run test:ui
       - run: node scripts/check-docs.mjs
       - run: node scripts/test-release.mjs
       - run: npm audit
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: cargo check --locked --manifest-path src-tauri/Cargo.toml
+      - run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: npm run package:review -- --bundles ${{ matrix.bundle }} --ci -- --locked
       - name: Check Windows installer lifecycle in the disposable Windows profile

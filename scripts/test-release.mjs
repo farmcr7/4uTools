@@ -28,6 +28,19 @@ for (const r of Object.values(records)) {
 }
 const run = (r, load = (k) => files[k]) => checkRelease(r, "fixture", load);
 run(records);
+for (const [name, entry] of Object.entries(records)) {
+  if (!entry.inputs) continue;
+  for (const patch of [{ format: undefined }, { format: "deb" }, { inputs: {} }]) {
+    assert.throws(() => run({ ...records, [name]: { ...entry, ...patch } }));
+  }
+  for (const path of Object.keys(entry.inputs)) {
+    const drift = structuredClone(records);
+    drift[name].inputs[path] = "TBD";
+    assert.throws(() => run(drift));
+    delete drift[name].inputs[path];
+    assert.throws(() => run(drift));
+  }
+}
 assert.throws(() => run({}));
 assert.throws(() => run(records, () => Buffer.alloc(0)));
 assert.throws(() => run(records, () => files["setup.exe"]));

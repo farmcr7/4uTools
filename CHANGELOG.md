@@ -228,3 +228,9 @@ One owning worker now handles each portable call. A waiting caller can report an
 
 Documented the RC2 follow-up's ownership, caller wait and recovery limits, separate CI event evidence and two physical qualification cases. The prior local Windows package hashes remain scoped to 13fa3e3.
 
+## 2026-12-27 — 0.9.2 private candidate preparation
+
+- Validate portable source restrictions even when keeping both copies. Bind Linux selection and enumeration to a live GVFS mount and recheck selected content before publication.
+- Preserve explicit locale choices across delayed settings responses. Exercise Arabic persistence across a browser reload and localize the transfer heading and endpoint example.
+- Reject missing installer pins, record supplemental SQLite and WebView2 evidence, check Debian payload and control entries and verify the Windows manifest against actual inputs. Extend hosted browser coverage to Linux and deny Clippy warnings on desktop runners. No redistribution decision changed.
+

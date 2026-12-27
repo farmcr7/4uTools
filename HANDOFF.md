@@ -206,3 +206,7 @@ One owning worker now handles each portable call. A waiting caller can report an
 
 See [validation](docs/validation.md) for reproduction, local Windows checks and provider limits. Verify both push and PR merge contexts in the PR #2 evidence. Keep M3 and M4, native distribution and signing open. Do not reuse the historical RC2 hashes.
 
+## RC3 preparation
+
+The private 0.9.2 source supersedes the RC2 work for testing. Rebuild from a clean checkout before accepting any installer hash. Exercise renamed Android folders, GVFS remounts and Arabic reload. Keep RC2 hashes historical and all independent review gates open.
+

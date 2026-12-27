@@ -85,6 +85,20 @@ function add(id, license, source, integrity) {
     decision,
     evidence,
   };
+  // Crate metadata alone does not describe these embedded upstream inputs.
+  const embedded = {
+    "cargo/webview2-com-sys@0.39.1": ["WebView2LoaderStatic.lib", "Microsoft.Web.WebView2 1.0.3800.47", 2],
+    "cargo/libsqlite3-sys@0.41.0": ["SQLite", "SQLite 3.55.0", 1],
+  }[id];
+  if (embedded) {
+    const [component, prefix, count] = embedded;
+    const texts = parts.filter((p) => p.startsWith(prefix + " | "));
+    assert.equal(texts.length, count, "Missing native reference for " + id);
+    record.native = {
+      component,
+      supplementalNotices: "sha256:" + digest(texts.join("\n")),
+    };
+  }
   if (rows[id]) assert.deepEqual(rows[id], record);
   rows[id] = record;
 }

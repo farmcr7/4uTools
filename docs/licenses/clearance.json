@@ -1700,7 +1700,11 @@
       "x86_64-unknown-linux-gnu"
     ],
     "decision": "include-notices",
-    "evidence": "sha256:4f3537ef2290726428d38ac904e56fdb40a3c715f71ef307999121b2e70ffc83"
+    "evidence": "sha256:4f3537ef2290726428d38ac904e56fdb40a3c715f71ef307999121b2e70ffc83",
+    "native": {
+      "component": "SQLite",
+      "supplementalNotices": "sha256:23eb49c9bedaa948e59be91657e0f1a72c4e0cb91d580a3f3b056e7abee70aa1"
+    }
   },
   "cargo/link-section@0.19.5": {
     "source": "https://crates.io/api/v1/crates/link-section/0.19.5/download",
@@ -3673,7 +3677,11 @@
       "x86_64-pc-windows-msvc"
     ],
     "decision": "include-notices",
-    "evidence": "sha256:d870c8a40c2e11897b0f7c2e1a940746cc0a41c691ceee51ca77132719f15ad3"
+    "evidence": "sha256:d870c8a40c2e11897b0f7c2e1a940746cc0a41c691ceee51ca77132719f15ad3",
+    "native": {
+      "component": "WebView2LoaderStatic.lib",
+      "supplementalNotices": "sha256:086af887ba8d665a573907c154b08beb57bd49353728324ae9a947da92952149"
+    }
   },
   "cargo/webview2-com@0.39.1": {
     "source": "https://crates.io/api/v1/crates/webview2-com/0.39.1/download",
