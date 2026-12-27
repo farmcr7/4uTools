@@ -1,6 +1,6 @@
 // Browser-only IPC contract fixtures. The real-device Rust probes are separate.
 // Nothing in this module is included in the application or the offline checks.
-export async function exerciseConnected(catalogs, waitFor) {
+export async function exerciseConnected(catalogs, waitFor, frameReady) {
   let step = "bootstrap",
     lang = "en";
   const report = (result) =>
@@ -150,6 +150,7 @@ export async function exerciseConnected(catalogs, waitFor) {
     document.querySelector("header .actions button").click();
   const count = (k) => calls.filter((v) => v === k).length;
   try {
+    await frameReady(resumed);
     if (resumed) {
       lang = "ar";
       mode = "ok";

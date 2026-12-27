@@ -218,3 +218,5 @@ See [validation](docs/validation.md) for reproduction, local Windows checks and 
 
 See [current read evidence](docs/evidence/DEVICE_WORKSPACES.md). ADB and WPD enumeration were functioning. Missing entry queries, separate approval and browsing actions, and selection of retained disconnected rows prevented the expected display. Files now requests both supported transports independently. Apps resumes after explicit trust. Overview, Backup, Screen and Diagnostics load their available data. The physical read probes passed. Keep the active branch, build current source for desktop testing, manually verify in-place native consent and persisted approval, then complete the [remaining qualification](docs/qualification.md). Historical RC3 installers will still show the previous UI. No release gate closed by implication.
 
+A separate local Windows development executable from `026ef8f` is available for manual evaluation with [hash and CI follow-up](docs/evidence/DEVICE_WORKSPACES.md). The subsequent browser harness change affects tests only. Confirm the push and pull request results for the current head on PR #2.
+

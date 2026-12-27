@@ -39,6 +39,14 @@ Do not run the separate write-enabled android_roundtrip test on personal hardwar
 
 From the root, `npm run build` passed TypeScript, Vite and 356 English/Arabic keys with matching placeholders. `npm run test:ui` passed twice consecutively after the final frontend changes. The first development run found an unreachable focus target inside collapsed help. Moving the import controls outside restored all original keyboard assertions. The six offline frames remain separate from the seventh synthetic IPC profile. It exercises actual rendered workspaces, selection, incomplete storage access, missing/unapproved/changed/saved tools, explicit approval and reload, stale and empty responses, errors, rejoining an in-flight inventory, switching targets, reconnecting with a new generation and RTL. These fixtures never run in the shipped application. `node scripts/test-release.mjs`, `node scripts/inventory.mjs --check` and `npm audit` passed. No dependency was changed.
 
+## Browser validation follow-up
+
+The [first Windows NSIS PR job](https://github.com/farmcr7/4uTools/actions/runs/52138369505/job/161221238764) for `026ef8f` exhausted the browser watchdog before the first 760 px result. A single timer covered cold launch, initial frame load and the entire exercise. The log cannot isolate which phase stalled. The harness now waits for an explicit frame load, keeps the outer result script asynchronous and disables background throttling. It allows 30 seconds for launch through initial load and keeps the original 35 seconds for assertions including reload. Each readiness check still has its 10-second bound. Both a validated start/reload sequence and a matching DOM result are required. Regression checks cover missing reload and late success. No retry or skipped profile.
+
+After this change, `npm run test:ui` passed four consecutive times locally on Windows with all seven profiles.
+
+A private unsigned Windows executable was built from `026ef8f685f7156291e0ffcf9b89f3c997a3735c` with the review config and `--no-bundle --ci -- --locked`. SHA-256 `94a971acc9ec8bae40ad8cfecb099b29419756c1a563c85cc8bab05cfb8a2b0e`. Keep the matching license and notices with it. This is a separate development build outside the retained RC3 artifact set.
+
 ## Remaining qualification
 
 On an authorized installed evaluation build, open Files before approving adb, verify WPD navigation and the locked-phone case, then approve the exact tool in Apps and restart to confirm persistence. Compare a second device while the first disconnects. Run [the full matrix](PHYSICAL_DEVICE_QUALIFICATION.md) for native dialogs, storage reliability, OEMs and Linux GVFS. Root polling cannot prove an unplug and replug between observations or observe every content change. Refresh the displayed level after an external edit or unlocking. The [release decision](RELEASE_CHECKLIST.md) remains blocked.

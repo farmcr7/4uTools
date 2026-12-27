@@ -243,4 +243,5 @@ Recorded [source automation](docs/evidence/R1_AUTOMATED_VERIFICATION.md), the [p
 - Added scoped, deduplicated reads for facts, files, backups and packages, and independent portable root discovery with bounded automatic storage traversal.
 - Added explicit in-place ADB approval, revalidation of persisted trust, localized loading, absence and error states, and rejection of incomplete inventory output.
 - Verified read-only [Pixel 5 and WPD paths](docs/evidence/DEVICE_WORKSPACES.md), added a connected-state browser fixture and preserved offline and RTL assertions. Previous RC3 artifacts remain historical.
+- Separated browser startup from the timed UI assertions. Required an observed reload and matching DOM output in every profile, including the connected workspace checks.
 

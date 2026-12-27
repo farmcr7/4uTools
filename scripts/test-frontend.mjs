@@ -80,7 +80,22 @@ await assert.rejects(
   /persistence/,
 );
 
-async function exercise(catalogs, missingLocale, waitFor) {
+// Launching a cold browser and running the assertions have separate bounds.
+// Reload must happen after the frame loads and within the original test budget.
+async function frameReady(resumed) {
+  if (document.readyState !== "complete")
+    await new Promise((resolve) =>
+      window.addEventListener("load", resolve, { once: true }),
+    );
+  const phase = resumed ? "reload" : "start";
+  const response = await fetch(
+    "/phase/" + parent.location.search.slice(1) + "/" + phase,
+    { method: "POST" },
+  );
+  if (response.status !== 204) throw Error(phase);
+}
+
+async function exercise(catalogs, missingLocale, waitFor, frameReady) {
   const report = (result) =>
     fetch("/done/" + parent.location.search.slice(1) + "/" + result, {
       method: "POST",
@@ -121,6 +136,7 @@ async function exercise(catalogs, missingLocale, waitFor) {
   };
   try {
     const resumed = sessionStorage.getItem("reload") === "ar";
+    await frameReady(resumed);
     await ready(resumed ? "reload-ar" : "startup", () =>
       missingLocale(document, localStorage, resumed ? "ar" : "en"),
     );
@@ -262,6 +278,8 @@ const html = readFileSync("dist/index.html", "utf8").replace(
     missingLocale.toString() +
     "," +
     waitFor.toString() +
+    "," +
+    frameReady.toString() +
     ")</script></body>",
 );
 // A seventh isolated profile exercises IPC contracts with synthetic data.
@@ -273,18 +291,74 @@ const connected = readFileSync("dist/index.html", "utf8").replace(
     JSON.stringify(catalogs).replaceAll("<", "\\u003c") +
     "," +
     waitFor.toString() +
+    "," +
+    frameReady.toString() +
     ")</script>",
 );
-// Keep the outer load event pending while the real iframe runs. This avoids
-// virtual time racing renderer tasks. Each fresh profile has its own result.
+function resultGate(schedule = setTimeout, cancel = clearTimeout) {
+  const { promise, resolve } = Promise.withResolvers();
+  let phase = "launch";
+  const expired = () => finish("FAILED_deadline-" + phase);
+  let timer = schedule(expired, 30000);
+  function finish(value) {
+    if (phase === "closed") return;
+    cancel(timer);
+    resolve(value.startsWith("PASS_") && phase !== "reload"
+      ? "FAILED_missing-reload" : value);
+    phase = "closed";
+  }
+  function advance(next) {
+    if (next === "frame" && phase === "launch") phase = next;
+    else if (next === "start" && phase === "frame") {
+      cancel(timer);
+      phase = next;
+      timer = schedule(expired, 35000);
+    } else if (next === "reload" && phase === "start") phase = next;
+    else finish("FAILED_phase-" + next);
+  }
+  return { id: randomUUID(), advance, finish, promise };
+}
+
+// A reload cannot grant extra time. A late success cannot hide a timeout.
+const timers = new Map();
+const testGate = resultGate(
+  (fn, ms) => timers.set(ms, fn) && ms,
+  (id) => timers.delete(id),
+);
+testGate.advance("frame");
+const launch = timers.get(30000);
+assert.ok(launch);
+testGate.advance("start");
+assert.ok(!timers.has(30000));
+const deadline = timers.get(35000);
+testGate.advance("reload");
+assert.equal(timers.get(35000), deadline);
+deadline();
+testGate.finish("PASS_760");
+assert.equal(await testGate.promise, "FAILED_deadline-reload");
+assert.equal(timers.size, 0);
+const incomplete = resultGate();
+incomplete.advance("frame");
+incomplete.advance("start");
+incomplete.finish("PASS_760");
+assert.equal(await incomplete.promise, "FAILED_missing-reload");
+
+// Hold only the outer load event. The async result script does not block
+// DOMContentLoaded, frame startup, or the real navigation on reload.
 let gate;
 const server = createServer(async (req, res) => {
   const viewport = req.url.match(/^\/frame\/(\d{3,4})\/(\d{3})\?([a-f0-9-]+)$/);
+  const phase = req.url.match(/^\/phase\/([a-f0-9-]+)\/(start|reload)$/);
+  if (req.method === "POST" && phase && phase[1] === gate?.id) {
+    gate.advance(phase[2]);
+    res.writeHead(204).end();
+    return;
+  }
   const done = req.url.match(
     /^\/done\/([a-f0-9-]+)\/((?:PASS|FAILED)_[\w-]+)$/,
   );
   if (req.method === "POST" && done && done[1] === gate?.id) {
-    gate.resolve(done[2]);
+    gate.finish(done[2]);
     res.writeHead(204).end();
     return;
   }
@@ -295,7 +369,8 @@ const server = createServer(async (req, res) => {
       "document.body.textContent=" + JSON.stringify("FRONTEND_CHECK_" + value),
     );
   }
-  if (viewport) {
+  if (viewport && viewport[3] === gate?.id) {
+    gate.advance("frame");
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     return res.end(
       '<!doctype html><body><iframe style="border:0" width="' +
@@ -304,7 +379,7 @@ const server = createServer(async (req, res) => {
         viewport[2] +
         '" src="' +
         (viewport[1] === "1000" ? "/connected" : "/") +
-        '"></iframe><script defer src="/result/' +
+        '"></iframe><script async src="/result/' +
         viewport[3] +
         '"></script></body>',
     );
@@ -339,11 +414,7 @@ try {
           ? 1.5
           : 1;
     const dir = mkdtempSync(join(tmpdir(), "fourutools-ui-"));
-    gate = { id: randomUUID(), ...Promise.withResolvers() };
-    const timer = setTimeout(
-      () => gate.resolve("FAILED_browser_deadline"),
-      35000,
-    );
+    gate = resultGate();
     try {
       const child = spawn(
         binary,
@@ -352,6 +423,9 @@ try {
           "--disable-gpu",
           "--no-first-run",
           "--disable-background-networking",
+          "--disable-background-timer-throttling",
+          "--disable-renderer-backgrounding",
+          "--disable-backgrounding-occluded-windows",
           "--disable-extensions",
           "--user-data-dir=" + dir,
           "--window-size=1440,940",
@@ -368,7 +442,7 @@ try {
             gate.id,
         ],
         {
-          timeout: 45000,
+          timeout: 75000,
           windowsHide: true,
           stdio: ["ignore", "pipe", "ignore"],
         },
@@ -381,7 +455,10 @@ try {
         child.once("close", ok);
         child.once("error", fail);
       });
-      assert.equal(code, 0);
+      gate.finish("FAILED_browser_closed");
+      const result = await gate.promise;
+      assert.equal(code, 0, width + "px process exit " + code + " " + result);
+      assert.equal(result, "PASS_" + width);
       assert.ok(
         out.includes("<body>FRONTEND_CHECK_PASS_" + width + "</body>"),
         out.match(/FRONTEND_CHECK_(?:PASS|FAILED)_[\w-]+/)?.[0] ||
@@ -399,8 +476,7 @@ try {
             ", 10 offline workspaces, English → Arabic → reload → English passed",
         );
     } finally {
-      clearTimeout(timer);
-      gate.resolve("FAILED_browser_closed");
+      gate.finish("FAILED_browser_closed");
       gate = undefined;
       rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     }
