@@ -119,12 +119,20 @@ async function exercise(catalogs, missingLocale, waitFor) {
     if (!cond) throw Error(step);
   };
   try {
-    await ready("startup", () => missingLocale(document, localStorage, "en"));
-    for (const lang of ["en", "ar", "en"]) {
+    const resumed = sessionStorage.getItem("reload") === "ar";
+    await ready(resumed ? "reload-ar" : "startup", () =>
+      missingLocale(document, localStorage, resumed ? "ar" : "en"),
+    );
+    for (const lang of resumed ? ["ar", "en"] : ["en", "ar"]) {
       if (document.documentElement.lang !== lang) {
         step = "switch-" + lang;
         document.querySelector("header .actions button:last-child").click();
         await ready(step, () => missingLocale(document, localStorage, lang));
+      }
+      if (!resumed && lang === "ar") {
+        sessionStorage.setItem("reload", lang);
+        location.reload();
+        return;
       }
       const words = catalogs[lang];
       check(
@@ -237,6 +245,7 @@ async function exercise(catalogs, missingLocale, waitFor) {
           check(document.body.textContent.includes(words.wireStep2));
       }
     }
+    check(resumed);
     await report("PASS_" + innerWidth);
   } catch {
     await report("FAILED_" + step);
@@ -364,7 +373,7 @@ try {
         width,
         "CSS px, scale " +
           scale +
-          ", 10 offline workspaces, English → Arabic → English passed",
+          ", 10 offline workspaces, English → Arabic → reload → English passed",
       );
     } finally {
       clearTimeout(timer);

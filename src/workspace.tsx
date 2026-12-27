@@ -169,7 +169,7 @@ export function Mtp() {
   return (
     <section aria-busy={pending}>
       <div>
-        <h2>USB · MTP</h2>
+        <h2>{l("mtpTitle")}</h2>
         <p>{l("mtpHelp")}</p>
         <p>{l("portableWarn")}</p>
         {destination && <code dir="auto">{destination}</code>}
@@ -516,7 +516,7 @@ export function Wireless() {
             dir="ltr"
             value={endpoint}
             onChange={(e) => set(e.target.value.trim())}
-            placeholder="192.168.1.2:37001"
+            placeholder={l("endpointExample")}
           />
         </label>
         <label>

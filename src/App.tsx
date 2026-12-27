@@ -73,6 +73,9 @@ export default function App() {
     [progress, tick] = useState<Progress>(),
     [report, store] = useState<{ key: string; data: Facts }>();
   const refreshing = useRef(false);
+  // A late settings response must never undo a newer explicit choice.
+  const languageChosen = useRef(false);
+  const [savingLanguage, setSavingLanguage] = useState(false);
   const stopComparing = useRef(false);
   const [comparing, compareBusy] = useState(false);
   const [comparison, compare] = useState<
@@ -114,7 +117,7 @@ export default function App() {
     const v = await call<Settings>("settings");
     if (v) {
       configure(v);
-      if (v.locale) language(v.locale);
+      if (v.locale && !languageChosen.current) language(v.locale);
     }
   }, [call]);
   const loadHistory = useCallback(async () => {
@@ -232,8 +235,14 @@ export default function App() {
   const online = snapshot?.observation === "fresh";
   const changeLanguage = async () => {
     const next = locale === "ar" ? "en" : "ar";
+    languageChosen.current = true;
     language(next);
-    await call("preference", { key: "locale", value: next });
+    setSavingLanguage(true);
+    try {
+      await call("preference", { key: "locale", value: next });
+    } finally {
+      setSavingLanguage(false);
+    }
   };
   const activity = (e: Entry) => (
     <div className="split row" key={e.id}>
@@ -520,7 +529,7 @@ export default function App() {
             <button disabled={busy} onClick={() => refresh(true)}>
               {l(busy ? "action.scanning" : "refresh")}
             </button>
-            <button onClick={changeLanguage}>
+            <button disabled={savingLanguage} onClick={changeLanguage}>
               {l(locale === "ar" ? "language.english" : "language.arabic")}
             </button>
           </div>

@@ -91,6 +91,8 @@
   "intro": "Manage Android devices on this computer",
   "description": "Browse shared files, manage apps and make verified selective backups. No root required.",
   "mtp": "Open MTP in file manager",
+  "mtpTitle": "USB file transfer · MTP",
+  "endpointExample": "192.168.1.2:37001",
   "mtpHelp": "Unlock the phone and select USB file transfer. Browse Windows WPD or mounted Linux GVFS storage independently of ADB.",
   "adbHelp": "For advanced tools, install Android SDK Platform Tools, run adb start-server, then approve the adb executable in Settings. Use a data cable and accept the debugging prompt only on a trusted PC.",
   "privacy": "No telemetry or cloud upload. Settings, approved paths and operation status stay on this PC. File contents and logs are saved only when you choose to export or copy them.",

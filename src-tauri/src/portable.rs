@@ -63,6 +63,7 @@ fn import_stream(
     c: &CancellationToken,
     journal: &Journal,
     progress: impl Fn(usize, usize),
+    recheck: impl FnOnce(&[u8]) -> Result<()>,
 ) -> Result<()> {
     use sha2::{Digest, Sha256};
     use std::io::{Read, Seek, Write};
@@ -126,10 +127,14 @@ fn import_stream(
     if crate::files::safe_local(root, name)? != dest {
         return Err("restricted");
     }
-    journal.writing();
+    recheck(&expected_hash)?;
     if c.is_cancelled() {
         return Err("cancelled");
     }
+    if crate::files::safe_local(root, name)? != dest {
+        return Err("restricted");
+    }
+    journal.writing();
     temp.persist_noclobber(dest)
         .map_err(|e| tree::io_error(e.error))?;
     let actual = crate::files::safe_local(root, name)?;
@@ -151,7 +156,13 @@ fn import_stream(
     journal.verified();
     Ok(())
 }
-fn receive(j: &Task, name: &str, size: u64, input: impl std::io::Read) -> Result<Value> {
+fn receive(
+    j: &Task,
+    name: &str,
+    size: u64,
+    input: impl std::io::Read,
+    recheck: impl FnOnce(&[u8]) -> Result<()>,
+) -> Result<Value> {
     j.check()?;
     crate::files::validate(name)?;
     if name.contains('/') {
@@ -159,6 +170,8 @@ fn receive(j: &Task, name: &str, size: u64, input: impl std::io::Read) -> Result
     }
     let folder = rfd::FileDialog::new().pick_folder().ok_or("cancelled")?;
     j.check()?;
+    #[cfg(target_os = "linux")]
+    tree::native::local_only(&folder)?;
     let dest = crate::files::safe_local(&folder, name)?;
     j.check()?;
     crate::confirm_with(
@@ -168,40 +181,57 @@ fn receive(j: &Task, name: &str, size: u64, input: impl std::io::Read) -> Result
         &format!("{}\n{} B", dest.display(), size),
     )?;
     j.check()?;
-    import_stream(input, size, &dest, &j.cancel, &j.journal, |done, total| {
-        j.progress(done, total)
-    })?;
+    import_stream(
+        input,
+        size,
+        &dest,
+        &j.cancel,
+        &j.journal,
+        |done, total| j.progress(done, total),
+        recheck,
+    )?;
     Ok(json!({"count":1,"destination":dest}))
 }
 #[cfg(target_os = "linux")]
 fn import(j: &Task) -> Result<Value> {
-    let gvfs = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").ok_or("unsupported")?)
-        .join("gvfs");
-    if mounted(&gvfs)? == 0 {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let provider = tree::native::Backend::new()?;
+    if mounted(&provider.root)? == 0 {
         return Err("unsupported");
     }
     j.check()?;
     let path = rfd::FileDialog::new()
-        .set_directory(&gvfs)
+        .set_directory(&provider.root)
         .pick_file()
         .ok_or("cancelled")?;
     j.check()?;
-    let rel = path.strip_prefix(&gvfs).map_err(|_| "restricted")?;
-    let (mount, child) = rel
-        .to_str()
-        .ok_or("invalid")?
-        .split_once('/')
-        .ok_or("restricted")?;
-    if !mount.starts_with("mtp:") {
-        return Err("restricted");
-    }
-    let checked = crate::files::safe_local(&gvfs.join(mount), child)?;
-    let f = crate::tools::open_regular(&checked)?;
-    let name = checked
-        .file_name()
-        .and_then(|n| n.to_str())
-        .ok_or("invalid")?;
-    receive(j, name, f.metadata().map_err(|_| "io")?.len(), f)
+    let (file, key) = provider.pick(&path)?;
+    let name = path.file_name().and_then(|n| n.to_str()).ok_or("invalid")?;
+    let size = file.metadata().map_err(tree::io_error)?.len();
+    receive(j, name, size, file, |expected| {
+        j.check()?;
+        let (mut current, identity) = provider.pick(&path)?;
+        if identity != key {
+            return Err("portableLost");
+        }
+        let mut buf = [0; 65536];
+        let mut hash = Sha256::new();
+        let mut left = size;
+        loop {
+            j.check()?;
+            let n = current.read(&mut buf).map_err(|_| "portableLost")?;
+            if n == 0 {
+                break;
+            }
+            left = left.checked_sub(n as u64).ok_or("verify")?;
+            hash.update(&buf[..n]);
+        }
+        if left != 0 || &hash.finalize()[..] != expected {
+            return Err("verify");
+        }
+        provider.mounted()
+    })
 }
 #[cfg(windows)]
 fn import(j: &Task) -> Result<Value> {
@@ -281,6 +311,7 @@ fn import(j: &Task) -> Result<Value> {
                 &name.map_err(|_| "invalid")?,
                 info.cbSize,
                 Stream(stream),
+                |_| Ok(()), // Shell streams can be single-use. Only local bytes are reread.
             )
         })();
         CoUninitialize();
@@ -295,17 +326,46 @@ mod import_tests {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("sample");
         let copy = |n, c: &CancellationToken| {
-            import_stream(&b"data"[..], n, &p, c, &Journal::default(), |_, _| {})
+            import_stream(
+                &b"data"[..],
+                n,
+                &p,
+                c,
+                &Journal::default(),
+                |_, _| {},
+                |_| Ok(()),
+            )
         };
         let c = CancellationToken::default();
         for n in [3, 5] {
             assert_eq!(copy(n, &c), Err("verify"));
         }
         assert_eq!(
-            import_stream(&b"data"[..], 4, &p, &c, &Journal::default(), |_, _| c
-                .cancel()),
+            import_stream(
+                &b"data"[..],
+                4,
+                &p,
+                &c,
+                &Journal::default(),
+                |_, _| c.cancel(),
+                |_| Ok(())
+            ),
             Err("cancelled")
         );
+        for issue in ["portableLost", "verify"] {
+            assert_eq!(
+                import_stream(
+                    &b"data"[..],
+                    4,
+                    &p,
+                    &CancellationToken::default(),
+                    &Journal::default(),
+                    |_, _| {},
+                    |_| Err(issue)
+                ),
+                Err(issue)
+            );
+        }
         assert_eq!(d.path().read_dir().unwrap().count(), 0);
         let fresh = CancellationToken::default();
         copy(4, &fresh).unwrap();
@@ -315,9 +375,10 @@ mod import_tests {
 }
 #[cfg(target_os = "linux")]
 fn count() -> Result<usize> {
-    let dir = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").ok_or("unsupported")?)
-        .join("gvfs");
-    mounted(&dir)
+    let provider = tree::native::Backend::new()?;
+    let count = mounted(&provider.root)?;
+    provider.mounted()?;
+    Ok(count)
 }
 #[cfg(any(test, target_os = "linux"))]
 fn mounted(dir: &std::path::Path) -> Result<usize> {

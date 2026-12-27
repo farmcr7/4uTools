@@ -122,7 +122,7 @@ trait Provider {
 mod native;
 #[cfg(target_os = "linux")]
 #[path = "gvfs.rs"]
-mod native;
+pub(super) mod native;
 fn component(name: &str) -> Result<()> {
     if name.contains('/') {
         return Err("invalid");
@@ -298,6 +298,11 @@ impl Batch<'_, '_> {
                 for child in &entries {
                     if !names.insert(child.name.to_lowercase()) {
                         return Err("conflict");
+                    }
+                    // A keep-both name changes only the destination. Enforce the
+                    // storage-relative source policy before creating anything.
+                    if parent.kind == Kind::Storage {
+                        crate::files::validate(&format!("{}/{}", n.name, child.name))?;
                     }
                     crate::files::validate(&format!("{rel}/{}", child.name))?;
                 }
@@ -681,6 +686,30 @@ mod tests {
         p.lost = true;
         assert_eq!(children(&mut p, None, &f), Err("portableLost"));
         assert!(component("../x").is_err());
+    }
+    #[test]
+    fn keep_both_cannot_rename_away_restricted_source_paths() {
+        for child in ["Data", "obb"] {
+            let mut p = Fake::default();
+            let store = p.add("store", Kind::Storage, &[]);
+            let android = p.add("store/Android", Kind::Folder, &[]);
+            p.add(&format!("store/Android/{child}"), Kind::Folder, &[]);
+            let dest = tempfile::tempdir().unwrap();
+            fs::create_dir(dest.path().join("Android")).unwrap();
+            let token = CancellationToken::default();
+            let f = flow(&token);
+            let result = Batch {
+                provider: &mut p,
+                flow: &f,
+                checked: Vec::new(),
+                left: LIMIT,
+            }
+            .download(&store, &android, dest.path(), "Android-copy", 1);
+            assert_eq!(result, Err("restricted"));
+            assert_eq!(f.journal.partial_count(), None);
+            assert!(!dest.path().join("Android-copy").exists());
+            assert!(dest.path().join("Android").is_dir());
+        }
     }
     #[test]
     fn folder_roundtrip_conflicts_short_stream_and_corrupt_readback() {
