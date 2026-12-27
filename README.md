@@ -4,7 +4,7 @@
 
 ## Project status
 
-[R1 development](https://github.com/farmcr7/4uTools/pull/2) is stacked on [Milestone 1](https://github.com/farmcr7/4uTools/pull/1). Version 0.9.1 is a private, unsigned R1 review candidate. Redistribution, client qualification and signing are pending. It includes a bilingual device workspace, shared-file transfers through ADB and experimental WPD or mounted GVFS, selective backups and offline inspection, app management, scrcpy integration, diagnostics and wireless setup. Review [validation and limitations](docs/validation.md) before use. The original project code is available under the [MIT License](LICENSE), copyright 2026 4uTools contributors. Third-party components retain their own terms.
+[R1 development](https://github.com/farmcr7/4uTools/pull/2) is stacked on [Milestone 1](https://github.com/farmcr7/4uTools/pull/1). Version 0.9.2 is a private, unsigned R1 review candidate. See [the RC3 decision and open gates](docs/R1_FINALIZATION.md). Redistribution, client qualification and signing are pending. It includes a bilingual device workspace, shared-file transfers through ADB and experimental WPD or mounted GVFS, selective backups and offline inspection, app management, scrcpy integration, diagnostics and wireless setup. Review [validation and limitations](docs/validation.md) before use. The original project code is available under the [MIT License](LICENSE), copyright 2026 4uTools contributors. Third-party components retain their own terms.
 
 - [Install and operate 4uTools](docs/guide.md)
 - [Review package checksums and installation](docs/release.md)

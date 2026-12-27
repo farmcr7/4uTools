@@ -1,7 +1,7 @@
 # 4uTools Handoff
 
 **Updated** 2026-12-27
-**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. RC2 follow-up application revision c6759f6 requires fresh package evidence. The private 13fa3e3 installers are historical. Expect the evaluation verifier to reject source drift until a new candidate is retained and reviewed. See [qualification procedures](docs/qualification.md) before connecting lab devices. Physical validation and third-party clearance remain open. Refer to the [acceptance list](docs/acceptance.md) for missing evidence. See the scoped evidence and warnings in [validation](docs/validation.md).
+**Phase** · R1 development evaluation on [PR #2](https://github.com/farmcr7/4uTools/pull/2), branch codex/r1-device-suite. Based on unmerged [PR #1](https://github.com/farmcr7/4uTools/pull/1). Keep both open for independent review. Private RC3 0.9.2 was built from clean source `bd6e23f62862d6ca58edb4276fd63c2938382936`. Start with [the issue register](docs/R1_FINALIZATION.md) and [release decision](docs/evidence/RELEASE_CHECKLIST.md). Retain the [unsigned artifacts](docs/evidence/ARTIFACT_MANIFEST.md) locally. The 13fa3e3 installers are historical. See [qualification procedures](docs/qualification.md) before connecting lab devices. Physical validation and third-party clearance remain open. Refer to the [acceptance list](docs/acceptance.md) for missing evidence. See the scoped evidence and warnings in [validation](docs/validation.md).
 
 Current release decision is blocked. Run the [lab matrix](docs/qualification.md), verify actual native redistribution evidence and retain only reviewed hashes for evaluation. Latest hosted checks are linked from PR #2. The development entries below are chronological.
 
@@ -206,7 +206,11 @@ One owning worker now handles each portable call. A waiting caller can report an
 
 See [validation](docs/validation.md) for reproduction, local Windows checks and provider limits. Verify both push and PR merge contexts in the PR #2 evidence. Keep M3 and M4, native distribution and signing open. Do not reuse the historical RC2 hashes.
 
-## RC3 preparation
+## RC3 verification and handoff
 
-The private 0.9.2 source supersedes the RC2 work for testing. Rebuild from a clean checkout before accepting any installer hash. Exercise renamed Android folders, GVFS remounts and Arabic reload. Keep RC2 hashes historical and all independent review gates open.
+**R1 NOT READY — BLOCKED BY EXPLICITLY LISTED ITEMS**. The [source verification](docs/evidence/R1_AUTOMATED_VERIFICATION.md) covers 79 passing Windows tests, 82 on Ubuntu and eight successful hosted jobs across both events. The two private Windows installers were freshly built and inspected. The [manifest](docs/evidence/ARTIFACT_MANIFEST.md) distinguishes local bytes and ephemeral runner outputs. No Linux binary was retained.
+
+1. Lab owner runs the [physical cases](docs/evidence/PHYSICAL_DEVICE_QUALIFICATION.md) and client I1–I4. ADB and WPD reported zero attached devices. Do not reuse historical claims.
+2. Release and legal owners close [native decisions](docs/evidence/LICENSE_CLEARANCE.md), review final source delivery and arrange approved signing and clean rebuilds. The release command still exits 1.
+3. Independent maintainers review both stacked PRs and residual security risks. Recheck the [decision](docs/evidence/RELEASE_CHECKLIST.md) with final signed evidence. Keep both PRs open and all binaries private.
 

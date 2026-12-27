@@ -234,3 +234,7 @@ Documented the RC2 follow-up's ownership, caller wait and recovery limits, separ
 - Preserve explicit locale choices across delayed settings responses. Exercise Arabic persistence across a browser reload and localize the transfer heading and endpoint example.
 - Reject missing installer pins, record supplemental SQLite and WebView2 evidence, check Debian payload and control entries and verify the Windows manifest against actual inputs. Extend hosted browser coverage to Linux and deny Clippy warnings on desktop runners. No redistribution decision changed.
 
+## 2026-12-27 — RC3 evidence and decision
+
+Recorded [source automation](docs/evidence/R1_AUTOMATED_VERIFICATION.md), the [private manifest](docs/evidence/ARTIFACT_MANIFEST.md), embedded native inputs, qualification procedures and [release blockers](docs/R1_FINALIZATION.md). Eight source jobs passed. Hardware, native distribution decisions, production signing, independent review and client qualification remain open. No merge or release.
+

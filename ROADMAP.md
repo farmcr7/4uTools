@@ -92,6 +92,10 @@ Implemented in 0.9.0 for review are explicit conflict policies, bounded path exp
 
 Implemented the browser readiness handshake, bounded caller waits, exclusive native cleanup and uncertain-transfer history. Regression evidence is in [validation](docs/validation.md). PR merge-context and push checks are separate acceptance requirements. Record both against the same head in PR #2. Hard driver termination, recovery from a permanently wedged provider, real phone coverage and third-party clearance remain open.
 
+## RC3 finalization
+
+Engineering follow-through covers keep-both source checks, Linux mount identity and reread, persisted Arabic reload, installer pin validation and private package evidence. [R1 tracking](docs/R1_FINALIZATION.md) separates completed automation from the still-open M1 device and session qualification, M2–M5 physical workflows and M6 distribution gates. Run the [lab matrix](docs/evidence/PHYSICAL_DEVICE_QUALIFICATION.md) and obtain independent decisions before considering either PR for merge.
+
 ## Audit remediation mapping
 
 | Finding | Priority | Roadmap placement |

@@ -161,3 +161,11 @@ Only the worker holds provider objects, streams, confirmation text and temporary
 
 The in-memory transfer journal marks possible writes before creation or publication. Activity stores the reason and number of files that passed individual verification on partial return. Folder completion requires a second pass over private relative paths, provider identities, directory membership and file digests, then a fresh lookup of the selected route. The journal is never a resume token. Recovered running transfers are interrupted with an uncertainty warning. Queued-only operations have no write warning.
 
+### RC3 source identity and evaluation
+
+A keep-both name changes the local destination only. Recursive download validates the original storage-level parent and child before creating the destination. The Linux picker, counts and tree use the same canonical runtime bridge and unique GVFS FUSE mount ID. Tree keys incorporate that ID. A selected regular file is bound to device, inode, length and high-resolution mtime, reopened and rehashed before create-only publication. A local destination inside the bridge is refused. Windows keeps the original virtual stream in its STA and verifies the staged and published bytes. It cannot assume a replayable stream. Neither transport promises an atomic source snapshot.
+
+An explicit language choice takes precedence over late settings responses during the current session. The UI serializes the preference button through the native write. A new session initializes from local storage and loads persisted native preferences. Browser reload coverage exercises only the web path.
+
+The [private package record](docs/evidence/ARTIFACT_MANIFEST.md) separates the clean source from later evidence edits. The verifier checks the recorded manifest, binary, package sizes, hashes and eight input records. Debian preparation checks exact regular file names including control metadata after removal of the playback plug-in. The native review gate separately requires known installer input paths and final decisions.
+

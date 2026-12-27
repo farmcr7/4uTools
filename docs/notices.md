@@ -1,5 +1,7 @@
 # Dependency and attribution review
 
+See the [RC3 native and embedded component analysis](evidence/LICENSE_CLEARANCE.md). All six native decisions remain **REQUIRES HUMAN REVIEW**. The WebView2 and SQLite wrapper records in clearance.json additionally bind supplemental notice text by SHA-256. No approval follows from these hashes. Missing installer formats, missing reviewed input paths and malformed digests now fail policy checks. Inspection identified System, nsDialogs, StartMenu and LangDLL alongside nsis_tauri_utils in NSIS and confirmed embedded WiX code in the MSI.
+
 The [generated inventory](dependencies.json) lists 391 distinct locked npm and Cargo package versions from the two desktop target graphs, including build tools and optional npm entries. Run `node scripts/inventory.mjs` after a dependency change. Consult package-lock.json and src-tauri/Cargo.lock for resolution and integrity records. License strings are package declarations. Presence in the inventory does not imply a binary ships with that component.
 
 | Component | Origin and review |

@@ -1,6 +1,6 @@
-# RC2 private lab procedure
+# RC3 private lab procedure
 
-Every case below starts **BLOCKED** for 0.9.1 until an operator records the requested evidence against the exact installer. Do not copy data from an everyday device. Use resettable lab clients, disposable user profiles, a private LAN and empty test phones without personal accounts. Stop on any wrong-target action, unapproved execution, data loss, false completion or unexpected sensitive export.
+Use the [physical evidence register](evidence/PHYSICAL_DEVICE_QUALIFICATION.md). Every case below starts **BLOCKED** for 0.9.2 until an operator records the requested evidence against the exact installer. Do not copy data from an everyday device. Use resettable lab clients, disposable user profiles, a private LAN and empty test phones without personal accounts. Stop on any wrong-target action, unapproved execution, data loss, false completion or unexpected sensitive export.
 
 ## Setup and evidence
 

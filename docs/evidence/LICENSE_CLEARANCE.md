@@ -1,0 +1,39 @@
+# RC3 distribution evidence
+
+**REQUIRES HUMAN REVIEW**. The project MIT authorization covers original work only. No reviewer, approval or source-delivery commitment has been entered. This assessment concerns the [recorded build](ARTIFACT_MANIFEST.md) of `bd6e23f62862d6ca58edb4276fd63c2938382936`. Recheck the actual final artifacts after any change, including signing.
+
+## Dependency coverage
+
+The [per-version register](../licenses/clearance.json) binds origin, integrity, license choice, target scope, decision and notice evidence for 486 locked entries. [Target inventory](../dependencies.json) has 391 versions and [runtime candidates](../runtime-candidates.json) have 206 unique versions across 146 Windows, 184 Linux and four frontend entries with overlap. These are dependency graph classifications. Static linking, generated code and final content still need attribution review. The generator found 547 texts and 70 supplemental references with zero unresolved text lookups. Four runtime candidates needed supplemental references, alloc-stdlib 0.3.0, dlopen2 0.8.2, webview2-com-sys 0.39.1 and webview2-com 0.39.1.
+
+Use the [license-family rules and source index procedure](../notices.md). Preserve copyright, license, disclaimer and applicable NOTICE/Unicode material in binary distributions. Check attribution for generated tables and mark changed files where required. In particular, [option-ext 0.2.0](https://crates.io/crates/option-ext/0.2.0) is a runtime candidate on both targets. Under [MPL 2.0 sections 3.1–3.3](https://www.mozilla.org/en-US/MPL/2.0/), provide access to covered source including modifications under MPL, retain notices and inform recipients how to get it. Verify actual file coverage and source availability at delivery. Review other MPL entries if their excluded scope changes. A URL in an inventory alone cannot establish compliance.
+
+## Native register
+
+The [machine-readable conditions and pinned inputs](../licenses/native.json) apply together with this table. All six decisions below are **REQUIRES HUMAN REVIEW**. No upstream modifications were intentionally made to these inputs. A binary match alone cannot establish their complete source history.
+
+| Component, origin and actual inclusion | Terms and delivery implications | Evidence still required |
+|---|---|---|
+| [WebView2 SDK 1.0.3800.47](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3800.47) x64 WebView2LoaderStatic.lib via webview2-com-sys 0.39.1 | [SDK grant](../licenses/webview2-sdk-LICENSE.txt) permits modified and unmodified binary redistribution subject to BSD-3-Clause conditions. Reproduce grant, disclaimer and [notice](../licenses/webview2-sdk-NOTICE.txt), retain terms in source, avoid endorsement. No corresponding-source clause identified in this grant. Runtime installed separately. | Loader SHA-256 `89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8` and both texts checked. Confirm final attribution, SDK scope and third-party notice coverage. |
+| [SQLite 3.55.0](https://www.sqlite.org/copyright.html) compiled from [libsqlite3-sys 0.41.0](https://crates.io/crates/libsqlite3-sys/0.41.0) | Upstream dedicates deliverable code to the public domain, with jurisdiction caveats. Retain dedication and separate wrapper terms. No mandatory source offer identified for that amalgamation. Verify extensions and patches independently. | Full amalgamation SHA-256 `d16663a4682aed21b2e595c68d94758b94c1efba655636093cf18f12b4c1df5a` and embedded dedication checked. Confirm jurisdictions, final linked features and exceptions. |
+| [NSIS 3.13](https://nsis.sourceforge.io/License) installer stub, solid zlib, artwork, uninstaller and x86-unicode plug-ins | [Terms](../licenses/installer-nsis.txt) generally permit commercial use and modification. Preserve source notices, mark modifications and represent origin accurately. No general corresponding-source rule identified for zlib. Compression and per-file exceptions matter. | Both compiler pins checked. Four plug-in matches below. Check individual exceptions, template, artwork, stub and uninstaller against exact upstream sources. No compiler executable installed. |
+| [nsis_tauri_utils 0.6.1](https://github.com/tauri-apps/nsis-tauri-utils/releases/tag/nsis_tauri_utils-v0.6.1) x86-unicode | [MIT selection](../licenses/installer-nsis-tauri-utils.txt) permits redistribution and modification with copyright and permission text. No source offer identified for that grant. | Decompressed DLL SHA-256 `fc918620b9b0cf5166bf2d341e961c60a10b27161f668225e6bff41e5371a8b9`. Confirm embedded Rust dependencies, template use and notice delivery with the installer. |
+| [WiX 3.14.1](https://github.com/wixtoolset/wix3/releases/tag/wix3141rtm) MSI UI and custom action inputs | [MS-RL section 3](https://opensource.org/license/ms-rl) requires corresponding source and a license copy for distributed files containing covered code, retention of notices and compatible compiled distribution terms. Include modifications to those files. Determine exact file boundaries and exceptions before delivery. | Candle and Light pins checked. Binary.WixUIWixca SHA-256 `7f47d98ab25cfea9b3a2e898c3376cc9ba1cd893b4948b0c27caa530fd0e34cc`, WixUIValidatePath, WixUIPrintEula, four bitmaps and two icons observed. Map these to matching source and assets and prepare actual delivery. The [license copy](../licenses/installer-wix.txt) alone is insufficient. |
+| [Rust 1.100.1](https://github.com/rust-lang/rust/blob/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/COPYRIGHT) LLVM 23.1.5, MSVC x64 tools observed via DUMPBIN 14.52.37029.0 and hosted Linux compiler/runtime | Audit Rust standard library components and exceptions individually, retain applicable attribution and satisfy any covered-source obligations. [Microsoft terms](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files) depend on licensed toolchain and authorized redistributables. Do not assume permission to copy or modify CRT files. | Installed Rust library copyright SHA-256 `626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799`. System and UCRT API imports observed, no separate CRT DLL. Require exact linker inputs, static code inventory, matching notices, entitlement and retained Linux toolchain/link evidence. |
+
+### Embedded installer evidence
+
+The NSIS solid stream contained these exact matches from the 3.13 x86-unicode plug-in directory. Apply the NSIS review above to each and inspect file-specific exceptions. No independent license approval follows from the hash.
+
+| DLL | SHA-256 |
+|---|---|
+| System | `afe032f942e2ed0bf7494ec08ba813f5739fb522c640bde81d30ecaf9f894432` |
+| nsDialogs | `9c76f4d53ceee2a471c936e0899688405e1009ce962d140e9acb49ed68d114cb` |
+| StartMenu | `39870682e7d1c026cd2b33ca25591db28250dde17de7eb1feec404222d534ffc` |
+| LangDLL | `3c8b2629048c118e4fcf80188cbcdaad3a668270e49fd95d2809feccc98fe220` |
+
+WebView2 Runtime, OS DLLs, GTK, WebKitGTK, FUSE/GVFS and Linux system libraries remain external prerequisites. Tauri CLI 2.13.1 adds a GStreamer plug-in to its intermediate deb. Exclude the original and verify only the repacked payload. Google Platform Tools, Build Tools, scrcpy, its server and multimedia dependencies are user-supplied under [separate terms](../notices.md). No bundling permission is inferred.
+
+## Closing review
+
+The release maintainer must supply reviewed final packages and notice bytes, source archives or other required delivery, and a named authorized decision with references for each native and external entry. Preserve the exclusion rules. Bind evidence to all three final digests per [the gate](../../scripts/native-gate.mjs). Run `node scripts/collect-notices.mjs --release` against the private final set. It exited 1 with six open decisions on RC3. A future zero exit proves only structural checks. Signing, substantive review and distribution authorization remain separate.

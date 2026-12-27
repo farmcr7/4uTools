@@ -2,7 +2,13 @@
 
 [Product requirements](../SPEC.md) govern acceptance. This review build is **blocked for production**. A pass applies only to the named environment or check. See [validation](validation.md), [distribution review](notices.md) and [package evidence](release.md). Keep [M1](https://github.com/farmcr7/4uTools/pull/1) and [R1](https://github.com/farmcr7/4uTools/pull/2) independent.
 
-## Engineering checks
+## RC3 engineering evidence
+
+- [x] Check mounted-provider identity, restricted-source handling during keep-both, unpublished import failures and Arabic persistence after reload. See [current results](evidence/R1_AUTOMATED_VERIFICATION.md).
+- [x] Inspect the retained [unsigned Windows packages](evidence/ARTIFACT_MANIFEST.md), including installer-only components. The [release checklist](evidence/RELEASE_CHECKLIST.md) still blocks production.
+- [ ] Execute [physical qualification](evidence/PHYSICAL_DEVICE_QUALIFICATION.md) and client I1–I4. Complete legal, security, signing and independent human review.
+
+## Earlier engineering checks
 
 - [x] Five consecutive full Windows browser runs using separate profiles per frame. Check the first React commit, delayed locale persistence, missing persistence and all existing navigation, scaling, contrast and focus assertions.
 - [x] Inject blocked native calls, cancellation during a short write or read, lost provider, full storage, same-size edits and interrupted database records. Verify caller return, continued exclusive ownership, no false completion, preserved unrelated data and release after unwind.
@@ -12,7 +18,7 @@
 - [x] Verify stale generations, failed discovery versus absence, bounded runner and inherited pipes, cross-target plan isolation, backup reread before completion, no-clobber publication, cancelled and short imports, APK staging, strict report schema and common sensitive log suppression with regression tests.
 - [x] Check both dependency locks against available advisories. Verify 486 lock versions, the 391-version target inventory, 206 runtime candidates and supplemental references. Confirm the release check rejects missing decisions.
 - [x] Build and signature-check synthetic APKs locally. Exercise SDK package lifecycle, Rust discovery and synthetic transfers, backup and restore, screenshot framing and bounded log capture on a disposable Android 14 emulator. Test the Rust scrcpy launch path with pinned tools, no input, a six-second recording and decoded audio and video. [Evidence on edee3e9](https://github.com/farmcr7/4uTools/actions/runs/51985819992).
-- [x] Earlier RC2 only. Produce private unsigned x64 Windows MSI and NSIS review packages. Inspect the MSI file table, verify local sizes and SHA-256 against the [evaluation record](release.md).
+- [x] Earlier RC2 only. Produce private unsigned x64 Windows MSI and NSIS review packages. Inspect the MSI file table, verify local sizes and SHA-256 against the [historical evaluation record](https://github.com/farmcr7/4uTools/blob/1706e93483179cbedf47e6ac2f366a6267019871/docs/release.md).
 - [x] Historical [Ubuntu 24.04 amd64](https://github.com/farmcr7/4uTools/actions/runs/51987042945/job/160736388694) passed 54 default Rust tests and installed the review package. Verified both text resources, a visible window, SQLite v2 integrity, uninstall and metadata retention. GTK portal, RealtimeKit and PipeWire warnings remain.
 - [x] Historical Windows Server 2022 [MSI](https://github.com/farmcr7/4uTools/actions/runs/51987042945/job/160736388431) and [NSIS](https://github.com/farmcr7/4uTools/actions/runs/51987042945/job/160736388966) passed installation, both notice comparisons, launch, same-version repair or reinstall, relaunch, removal and metadata retention on cd65d5e.
 - [ ] Obtain independent maintainer review of both PRs. Three read-only AI passes on the original R1 branch provided engineering findings. They do not represent review approval.

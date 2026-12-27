@@ -1,5 +1,7 @@
 # Validation record
 
+The [RC3 source checks](evidence/R1_AUTOMATED_VERIFICATION.md) and [artifact record](evidence/ARTIFACT_MANIFEST.md) supersede earlier candidate totals. Historical observations below remain limited to their original environments.
+
 Scope is the R1 development branch stacked on PR #1. Release approval is open. Verify the tested code revision separately from later documentation-only changes. See [release notes](release.md) and [the authoritative status](../SPEC.md#51-current-implementation-status).
 
 ## Earlier Windows x64 evaluation
