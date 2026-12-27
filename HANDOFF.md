@@ -198,3 +198,7 @@ Rebuilt the private Windows packages from a clean 13fa3e3 with the reviewed comp
 
 PR desktop run 52022283304 failed before the first locale switch. A first-render probe reproduced ten buttons with direction and stored language both unset. Replace virtual-time sampling with a bounded, per-browser result handshake and explicit locale, navigation and page checks. Keep all focus, contrast, geometry and bilingual assertions. Added negative and delayed readiness regressions. Windows production build and all six layouts passed once. Repeat runs and both GitHub contexts remain required.
 
+## RC2 follow-up · Portable transfer supervision and recovery
+
+One owning worker now handles each portable call. A waiting caller can report an unresolved stop without abandoning ownership. The queue and normal exit stay guarded until native cleanup. Added short-write cancellation checks, repeat tree verification, partial-operation history, conservative crash warnings and bilingual guidance. Windows passed 78 default Rust tests, strict Clippy and five consecutive full browser runs. An extra WPD enumeration found zero devices. Physical MTP and distribution remain blocked.
+

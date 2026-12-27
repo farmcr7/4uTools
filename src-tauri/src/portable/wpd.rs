@@ -38,7 +38,7 @@ fn owned(p: PWSTR) -> Result<String> {
 fn err(e: windows::core::Error) -> &'static str {
     match e.code().0 as u32 {
         0x80070005 => "restricted",
-        0x80070070 => "storageFull",
+        0x80070070 | 0x80030070 | 0x80070027 => "storageFull",
         0x80070050 | 0x800700b7 => "conflict",
         _ => LOST,
     }
@@ -56,14 +56,16 @@ impl Backend {
             _apt: Apartment,
         })
     }
-    fn devices(&self) -> Result<Vec<Node>> {
+    fn devices(&self, flow: &Flow) -> Result<Vec<Node>> {
         // SAFETY: GetDevices receives its reported capacity. Every non-null slot
         // is consumed even if the device list changed during enumeration.
         unsafe {
             let m: IPortableDeviceManager =
                 CoCreateInstance(&PortableDeviceManager, None, CLSCTX_INPROC_SERVER)
                     .map_err(err)?;
+            flow.check()?;
             m.RefreshDeviceList().map_err(err)?;
+            flow.check()?;
             let mut n = 0;
             m.GetDevices(std::ptr::null_mut(), &mut n).map_err(err)?;
             if n > 128 {
@@ -72,6 +74,7 @@ impl Backend {
             if n == 0 {
                 return Ok(vec![]);
             }
+            flow.check()?;
             let mut slots = vec![PWSTR::null(); n as usize];
             let r = m.GetDevices(slots.as_mut_ptr(), &mut n);
             let ids: Vec<_> = slots
@@ -85,6 +88,7 @@ impl Backend {
             }
             let mut nodes = Vec::new();
             for id in ids {
+                flow.check()?;
                 let id = id?;
                 let mut length = 0;
                 let key = HSTRING::from(&id);
@@ -93,6 +97,7 @@ impl Backend {
                     .is_ok()
                     && (2..=128).contains(&length)
                 {
+                    flow.check()?;
                     let mut buf = vec![0u16; length as usize];
                     if m.GetDeviceDescription(&key, PWSTR(buf.as_mut_ptr()), &mut length)
                         .is_ok()
@@ -122,13 +127,14 @@ impl Backend {
             Ok(nodes)
         }
     }
-    fn connect(&mut self, root: &Node) -> Result<()> {
+    fn connect(&mut self, root: &Node, flow: &Flow) -> Result<()> {
         if let Some((id, _, _)) = &self.session {
             return if id == &root.id { Ok(()) } else { Err(LOST) };
         }
         // SAFETY: all interfaces and property buffers remain owned in this MTA.
         unsafe {
             for writable in [true, false] {
+                flow.check()?;
                 let d: IPortableDevice =
                     CoCreateInstance(&PortableDeviceFTM, None, CLSCTX_INPROC_SERVER)
                         .map_err(err)?;
@@ -144,6 +150,7 @@ impl Backend {
                         if writable { 0xc0000000 } else { 0x80000000 },
                     )
                     .map_err(err)?;
+                flow.check()?;
                 if d.Open(&HSTRING::from(&root.id), &client).is_ok() {
                     self.session = Some((root.id.clone(), d, writable));
                     return Ok(());
@@ -205,7 +212,13 @@ impl Write for Stream {
         // SAFETY: the input lives through this synchronous write.
         unsafe { self.0.Write(buf.as_ptr().cast(), len, Some(&mut n)) }
             .ok()
-            .map_err(|_| std::io::Error::other("stream"))?;
+            .map_err(|e| {
+                if err(e) == "storageFull" {
+                    std::io::ErrorKind::StorageFull.into()
+                } else {
+                    std::io::Error::other("stream")
+                }
+            })?;
         if n > len {
             return Err(std::io::Error::other("size"));
         }
@@ -218,12 +231,13 @@ impl Write for Stream {
 impl Provider for Backend {
     fn list(&mut self, parent: Option<&Node>, flow: &Flow) -> Result<Vec<Node>> {
         let Some(parent) = parent else {
-            return self.devices();
+            return self.devices(flow);
         };
         let root = parent.kind == Kind::Device;
         if root {
-            self.connect(parent)?;
+            self.connect(parent, flow)?;
         }
+        flow.check()?;
         let pid = if root { "DEVICE" } else { &parent.id };
         let content = self.content()?;
         // SAFETY: synchronous enumeration uses an owned one-slot out parameter.
@@ -248,6 +262,7 @@ impl Provider for Backend {
                     return Err(LOST);
                 }
                 let id = id.ok_or(LOST)??;
+                flow.check()?;
                 let v = props.GetValues(&HSTRING::from(&id), None).map_err(err)?;
                 let content_type = v.GetGuidValue(&WPD_OBJECT_CONTENT_TYPE).map_err(err)?;
                 let kind = if root {
@@ -321,12 +336,14 @@ impl Provider for Backend {
         }
         Ok(Box::new(Stream(s.ok_or(LOST)?)))
     }
-    fn mkdir(&mut self, parent: &Node, name: &str) -> Result<String> {
+    fn mkdir(&mut self, parent: &Node, name: &str, flow: &Flow) -> Result<String> {
         let mut id = PWSTR::null();
         let v = Self::values(parent, name, true)?;
         // SAFETY: the returned identifier is released exactly once.
         unsafe {
-            self.content()?
+            let content = self.content()?;
+            flow.check()?;
+            content
                 .CreateObjectWithPropertiesOnly(&v, &mut id)
                 .map_err(err)?;
         }
@@ -348,19 +365,27 @@ impl Provider for Backend {
                 .map_err(err)?;
             let mut stream = None;
             let mut opt = 0;
-            self.content()?
+            let content = self.content()?;
+            flow.check()?;
+            content
                 .CreateObjectWithPropertiesAndData(&v, &mut stream, &mut opt, std::ptr::null_mut())
                 .map_err(err)?;
             let mut stream = Stream(stream.ok_or(LOST)?);
-            let data: IPortableDeviceDataStream = stream.0.cast().map_err(err)?;
-            let hash = match flow.copy(src, &mut stream, size) {
-                Ok(h) => h,
+            let prepared = (|| {
+                let data: IPortableDeviceDataStream = stream.0.cast().map_err(err)?;
+                let hash = flow.copy(src, &mut stream, size)?;
+                flow.check()?;
+                Ok((data, hash))
+            })();
+            let (data, hash) = match prepared {
+                Ok(pair) => pair,
                 Err(e) => {
                     let _ = stream.0.Revert();
                     return Err(e);
                 }
             };
             stream.0.Commit(STGC_DEFAULT).map_err(err)?;
+            flow.check()?;
             Ok((owned(data.GetObjectID().map_err(err)?)?, hash))
         }
     }

@@ -176,7 +176,15 @@ export function Mtp() {
       </div>
       <div className="actions">
         <button
-          onClick={async () => setCount(await call<number>("portable_count"))}
+          disabled={pending}
+          onClick={async () => {
+            setPending(true);
+            try {
+              setCount(await call<number>("portable_count"));
+            } finally {
+              setPending(false);
+            }
+          }}
         >
           {l("checkPortable")}
         </button>
@@ -201,7 +209,9 @@ export function Mtp() {
         >
           {l("portableImport")}
         </button>
-        <button onClick={() => call("open_mtp")}>{l("mtp")}</button>
+        <button disabled={pending} onClick={() => call("open_mtp")}>
+          {l("mtp")}
+        </button>
         <button disabled={pending} onClick={() => browse([])}>
           {l("portableBrowse")}
         </button>

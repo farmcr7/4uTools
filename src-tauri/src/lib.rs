@@ -54,7 +54,9 @@ fn catalog(db: &Store) -> store::Result<Value> {
     serde_json::from_str(catalog).map_err(|_| "internal")
 }
 fn native_confirm(db: &Store, action: &str, warning: &str, subject: &str) -> store::Result<()> {
-    let words = catalog(db)?;
+    confirm_with(&catalog(db)?, action, warning, subject)
+}
+fn confirm_with(words: &Value, action: &str, warning: &str, subject: &str) -> store::Result<()> {
     let title = words[action].as_str().ok_or("internal")?;
     let warning = words[warning].as_str().ok_or("internal")?;
     if subject.chars().any(|c| {
@@ -233,6 +235,9 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.state::<Queue>().cancel_before_close() {
                     // Keep the runtime alive while child trees and temporary files unwind.
+                    if window.state::<Queue>().provider.occupied() {
+                        let _ = window.emit("portable-wait", ());
+                    }
                     api.prevent_close();
                 }
             }

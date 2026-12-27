@@ -115,9 +115,10 @@ impl Provider for Backend {
     fn read(&mut self, n: &Node) -> Result<Box<dyn Read>> {
         Ok(Box::new(crate::tools::open_regular(&self.path(n)?)?))
     }
-    fn mkdir(&mut self, parent: &Node, name: &str) -> Result<String> {
+    fn mkdir(&mut self, parent: &Node, name: &str, flow: &Flow) -> Result<String> {
         component(name)?;
         let path = self.path(parent)?.join(name);
+        flow.check()?;
         fs::create_dir(&path).map_err(io_error)?;
         Ok(path.to_str().ok_or("invalid")?.into())
     }
@@ -131,10 +132,14 @@ impl Provider for Backend {
     ) -> Result<(String, Vec<u8>)> {
         component(name)?;
         let path = self.path(parent)?.join(name);
+        flow.check()?;
         let mut f = fs::File::create_new(&path).map_err(io_error)?;
         let hash = flow.copy(src, &mut f, size)?;
+        flow.check()?;
         f.flush().map_err(io_error)?;
+        flow.check()?;
         f.sync_all().map_err(io_error)?;
+        flow.check()?;
         drop(f);
         Ok((path.to_str().ok_or("invalid")?.into(), hash))
     }

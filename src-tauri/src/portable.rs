@@ -1,11 +1,27 @@
 //! OS-visible portable devices are independent of ADB authorizations.
-pub mod tree;
+mod supervisor;
+mod tree;
 use crate::store::Result;
+use supervisor::Task;
+pub(crate) use supervisor::{execute, Journal, Slot};
 #[tauri::command]
-pub async fn portable_count() -> Result<usize> {
-    tauri::async_runtime::spawn_blocking(count)
-        .await
-        .map_err(|_| "internal")?
+pub async fn portable_count(app: tauri::AppHandle) -> Result<usize> {
+    use std::time::{Duration, Instant};
+    use tauri::Manager;
+    tauri::async_runtime::spawn_blocking(move || {
+        let queue = app.state::<crate::engine::Queue>();
+        queue.idle(|| {
+            supervisor::supervise(
+                &queue.provider,
+                &CancellationToken::default(),
+                Instant::now() + Duration::from_secs(15),
+                count,
+                || {},
+            )
+        })
+    })
+    .await
+    .map_err(|_| "internal")?
 }
 #[cfg(windows)]
 fn count() -> Result<usize> {
@@ -45,6 +61,7 @@ fn import_stream(
     expected: u64,
     dest: &Path,
     c: &CancellationToken,
+    journal: &Journal,
     progress: impl Fn(usize, usize),
 ) -> Result<()> {
     use sha2::{Digest, Sha256};
@@ -53,7 +70,7 @@ fn import_stream(
     if dest.try_exists().map_err(|_| "io")? {
         return Err("conflict");
     }
-    let mut temp = tempfile::NamedTempFile::new_in(root).map_err(|_| "io")?;
+    let mut temp = tempfile::NamedTempFile::new_in(root).map_err(tree::io_error)?;
     let mut hash = Sha256::new();
     let mut size = 0u64;
     let mut block = [0; 65536];
@@ -63,6 +80,9 @@ fn import_stream(
             return Err("cancelled");
         }
         let n = source.read(&mut block).map_err(|_| "io")?;
+        if c.is_cancelled() {
+            return Err("cancelled");
+        }
         if n == 0 {
             break;
         }
@@ -70,7 +90,7 @@ fn import_stream(
         if size > expected {
             return Err("verify");
         }
-        temp.write_all(&block[..n]).map_err(|_| "io")?;
+        temp.write_all(&block[..n]).map_err(tree::io_error)?;
         hash.update(&block[..n]);
         if size >= next || size == expected {
             progress(size as usize, expected as usize);
@@ -83,7 +103,7 @@ fn import_stream(
     temp.as_file()
         .sync_all()
         .and_then(|_| temp.rewind())
-        .map_err(|_| "io")?;
+        .map_err(tree::io_error)?;
     let mut check = Sha256::new();
     loop {
         if c.is_cancelled() {
@@ -95,16 +115,43 @@ fn import_stream(
         }
         check.update(&block[..n]);
     }
-    if hash.finalize() != check.finalize() {
+    let expected_hash = hash.finalize();
+    if expected_hash != check.finalize() {
         return Err("verify");
     }
     if c.is_cancelled() {
         return Err("cancelled");
     }
-    temp.persist_noclobber(dest).map_err(|_| "conflict")?;
+    let name = dest.file_name().and_then(|n| n.to_str()).ok_or("invalid")?;
+    if crate::files::safe_local(root, name)? != dest {
+        return Err("restricted");
+    }
+    journal.writing();
+    if c.is_cancelled() {
+        return Err("cancelled");
+    }
+    temp.persist_noclobber(dest)
+        .map_err(|e| tree::io_error(e.error))?;
+    let actual = crate::files::safe_local(root, name)?;
+    let mut published = crate::tools::open_regular(&actual)?;
+    let mut hash = Sha256::new();
+    loop {
+        if c.is_cancelled() {
+            return Err("cancelled");
+        }
+        let n = published.read(&mut block).map_err(tree::io_error)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&block[..n]);
+    }
+    if hash.finalize() != expected_hash {
+        return Err("verify");
+    }
+    journal.verified();
     Ok(())
 }
-fn receive(j: &Job, name: &str, size: u64, input: impl std::io::Read) -> Result<Value> {
+fn receive(j: &Task, name: &str, size: u64, input: impl std::io::Read) -> Result<Value> {
     j.check()?;
     crate::files::validate(name)?;
     if name.contains('/') {
@@ -113,29 +160,32 @@ fn receive(j: &Job, name: &str, size: u64, input: impl std::io::Read) -> Result<
     let folder = rfd::FileDialog::new().pick_folder().ok_or("cancelled")?;
     j.check()?;
     let dest = crate::files::safe_local(&folder, name)?;
-    crate::native_confirm(
-        j.db,
+    j.check()?;
+    crate::confirm_with(
+        &j.words,
         "portableImport",
         "portableWarn",
         &format!("{}\n{} B", dest.display(), size),
     )?;
     j.check()?;
-    import_stream(input, size, &dest, &j.cancel, |done, total| {
+    import_stream(input, size, &dest, &j.cancel, &j.journal, |done, total| {
         j.progress(done, total)
     })?;
     Ok(json!({"count":1,"destination":dest}))
 }
 #[cfg(target_os = "linux")]
-pub fn import(j: &Job) -> Result<Value> {
+fn import(j: &Task) -> Result<Value> {
     let gvfs = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").ok_or("unsupported")?)
         .join("gvfs");
     if mounted(&gvfs)? == 0 {
         return Err("unsupported");
     }
+    j.check()?;
     let path = rfd::FileDialog::new()
         .set_directory(&gvfs)
         .pick_file()
         .ok_or("cancelled")?;
+    j.check()?;
     let rel = path.strip_prefix(&gvfs).map_err(|_| "restricted")?;
     let (mount, child) = rel
         .to_str()
@@ -154,7 +204,7 @@ pub fn import(j: &Job) -> Result<Value> {
     receive(j, name, f.metadata().map_err(|_| "io")?.len(), f)
 }
 #[cfg(windows)]
-pub fn import(j: &Job) -> Result<Value> {
+fn import(j: &Task) -> Result<Value> {
     use windows::Win32::{
         System::{Com::*, SystemServices::*},
         UI::Shell::*,
@@ -193,6 +243,7 @@ pub fn import(j: &Job) -> Result<Value> {
                         | FOS_NODEREFERENCELINKS,
                 )
                 .map_err(|_| "unsupported")?;
+            j.check()?;
             picker.Show(None).map_err(|e| {
                 if e.code().0 as u32 == 0x800704c7 {
                     "cancelled"
@@ -216,9 +267,11 @@ pub fn import(j: &Job) -> Result<Value> {
             }
             let name = raw.to_string();
             CoTaskMemFree(Some(raw.as_ptr().cast()));
+            j.check()?;
             let stream: IStream = item
                 .BindToHandler(None, &BHID_Stream)
                 .map_err(|_| "unsupported")?;
+            j.check()?;
             let mut info = STATSTG::default();
             stream
                 .Stat(&mut info, STATFLAG_NONAME)
@@ -241,13 +294,16 @@ mod import_tests {
     fn short_overlong_cancelled_and_conflicting_imports_do_not_publish() {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("sample");
-        let copy = |n, c: &CancellationToken| import_stream(&b"data"[..], n, &p, c, |_, _| {});
+        let copy = |n, c: &CancellationToken| {
+            import_stream(&b"data"[..], n, &p, c, &Journal::default(), |_, _| {})
+        };
         let c = CancellationToken::default();
         for n in [3, 5] {
             assert_eq!(copy(n, &c), Err("verify"));
         }
         assert_eq!(
-            import_stream(&b"data"[..], 4, &p, &c, |_, _| c.cancel()),
+            import_stream(&b"data"[..], 4, &p, &c, &Journal::default(), |_, _| c
+                .cancel()),
             Err("cancelled")
         );
         assert_eq!(d.path().read_dir().unwrap().count(), 0);

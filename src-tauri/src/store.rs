@@ -96,7 +96,11 @@ impl Store {
         .map_err(|_| DB)?;
         t.execute_batch("PRAGMA user_version=3;").map_err(|_| DB)?;
         t.execute(
-            "UPDATE jobs SET status='interrupted' WHERE status IN ('queued','running','verifying')",
+            "UPDATE jobs SET
+              issue=CASE WHEN status IN ('running','verifying') AND kind IN
+                ('portableImport','portablePut','portableGet','portableFolder')
+                THEN 'portablePartial' ELSE issue END,
+              status='interrupted' WHERE status IN ('queued','running','verifying')",
             [],
         )
         .map_err(|_| DB)?;
@@ -187,6 +191,34 @@ mod tests {
         s.job("new", "restore", "failed", Some("verify"), None)
             .unwrap();
         assert_eq!(s.history(true).unwrap()[0]["issue"], "verify");
+    }
+    #[test]
+    fn recovered_transfer_warns_of_uncertain_writes_without_replay() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("test.db");
+        {
+            let db = Store::open(&path).unwrap();
+            db.job("a", "portableFolder", "running", None, None)
+                .unwrap();
+            db.job("b", "portableGet", "queued", None, None).unwrap();
+            db.job("c", "portableBrowse", "running", None, None)
+                .unwrap();
+            db.job(
+                "d",
+                "portablePut",
+                "portablePartial",
+                Some("storageFull"),
+                Some(1),
+            )
+            .unwrap();
+        }
+        let db = Store::open(&path).unwrap();
+        let h = db.history(false).unwrap();
+        assert_eq!(h[0]["issue"], "storageFull");
+        assert_eq!(h[0]["count"], 1);
+        assert!(h[1]["issue"].is_null() && h[2]["issue"].is_null());
+        assert_eq!(h[3]["status"], "interrupted");
+        assert_eq!(h[3]["issue"], "portablePartial");
     }
     #[test]
     fn crash_recovery_keeps_settings_and_terminal_results() {

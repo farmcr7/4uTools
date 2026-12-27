@@ -158,6 +158,7 @@ export default function App() {
     const timer = setInterval(() => refresh(), 4000);
     const events = [
       listen("job", loadHistory),
+      listen("portable-wait", () => fail("portableWait")),
       listen<Progress>("progress", (e) => tick(e.payload)),
     ].map((sub) =>
       sub.catch(() => {
@@ -245,7 +246,10 @@ export default function App() {
         </small>
         {e.count != null && (
           <small>
-            {l("itemCount")} · {formatNumber(locale, e.count)}
+            {l(
+              e.status === "portablePartial" ? "portableVerified" : "itemCount",
+            )}{" "}
+            · {formatNumber(locale, e.count)}
           </small>
         )}
         {e.issue && e.issue !== e.status && <small>{l(e.issue)}</small>}

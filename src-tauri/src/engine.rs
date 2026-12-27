@@ -15,16 +15,22 @@ use std::{
 };
 
 #[derive(Default)]
-pub struct Queue(Mutex<VecDeque<(String, CancellationToken)>>);
+pub struct Queue {
+    pending: Mutex<VecDeque<(String, CancellationToken)>>,
+    pub(crate) provider: Arc<crate::portable::Slot>,
+}
 impl Queue {
     pub fn cancel(&self, id: &str) -> Result<()> {
-        let q = self.0.lock().map_err(|_| "internal")?;
+        let q = self.pending.lock().map_err(|_| "internal")?;
         let (_, token) = q.iter().find(|e| e.0 == id).ok_or("invalid")?;
         token.cancel();
         Ok(())
     }
     pub fn idle<T>(&self, f: impl FnOnce() -> Result<T>) -> Result<T> {
-        let mut q = self.0.lock().map_err(|_| "internal")?;
+        let mut q = self.pending.lock().map_err(|_| "internal")?;
+        if self.provider.occupied() {
+            return Err("portablePending");
+        }
         if !q.is_empty() {
             return Err("busy");
         }
@@ -35,14 +41,16 @@ impl Queue {
         f()
     }
     pub fn cancel_before_close(&self) -> bool {
-        let Ok(q) = self.0.lock() else { return false };
+        let Ok(q) = self.pending.lock() else {
+            return false;
+        };
         for (_, c) in q.iter() {
             c.cancel();
         }
-        !q.is_empty()
+        !q.is_empty() || self.provider.occupied()
     }
     fn enter(&self, id: &str, c: &CancellationToken) -> Result<Lease<'_>> {
-        let mut q = self.0.lock().map_err(|_| "internal")?;
+        let mut q = self.pending.lock().map_err(|_| "internal")?;
         if q.len() >= 32 || q.iter().any(|e| e.0 == id) {
             return Err("busy");
         }
@@ -59,12 +67,15 @@ impl Lease<'_> {
             }
             if self
                 .0
-                 .0
+                .pending
                 .lock()
                 .map_err(|_| "internal")?
                 .front()
                 .is_some_and(|e| e.0 == self.1)
             {
+                if self.0.provider.occupied() {
+                    return Err("portablePending");
+                }
                 return Ok(());
             }
             std::thread::sleep(Duration::from_millis(50));
@@ -73,13 +84,13 @@ impl Lease<'_> {
 }
 impl Drop for Lease<'_> {
     fn drop(&mut self) {
-        if let Ok(mut q) = self.0 .0.lock() {
+        if let Ok(mut q) = self.0.pending.lock() {
             q.retain(|e| e.0 != self.1)
         }
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
     pub kind: String,
@@ -172,17 +183,13 @@ impl Job<'_> {
             .map(|s| s.trim_end().to_owned())
             .map_err(|_| "invalid")
     }
-    fn perform(&self) -> Result<Value> {
+    fn perform(&self, journal: crate::portable::Journal) -> Result<Value> {
         let k = self.request.kind.as_str();
         if matches!(
             k,
-            "portableBrowse" | "portableGet" | "portablePut" | "portableFolder"
+            "portableBrowse" | "portableGet" | "portablePut" | "portableFolder" | "portableImport"
         ) {
-            return crate::portable::tree::workflow(self);
-        }
-        if k == "portableImport" {
-            self.request.confirm()?;
-            return crate::portable::import(self);
+            return crate::portable::execute(self, journal);
         }
         if k == "inspectRecording" {
             return crate::media::inspect_recording(self);
@@ -258,20 +265,31 @@ impl Job<'_> {
             (self.emit)("job", json!({"id":self.id,"status":status}));
             Ok(())
         };
+        let journal = crate::portable::Journal::default();
         update("queued", None, None)?;
         let result = lease.wait(&self.cancel).and_then(|_| {
             update("running", None, None)?;
-            let value = self.perform()?;
+            let value = self.perform(journal.clone())?;
             finish(kind, value, || {
                 update("verifying", None, None)?;
                 self.refresh().map(drop)
             })
         });
+        if let Err(issue) = result.as_ref() {
+            if let Some(count) = journal.partial_count() {
+                update("portablePartial", Some(*issue), Some(count))?;
+                return Err(if *issue == "portablePending" {
+                    "portablePending"
+                } else {
+                    "portablePartial"
+                });
+            }
+        }
         update(
             match result {
                 Ok(_) => "completed",
                 Err("cancelled") => "cancelled",
-                Err("stale" | "server" | "timeout") => "interrupted",
+                Err("stale" | "server" | "timeout" | "portablePending") => "interrupted",
                 Err(_) => "failed",
             },
             result.as_ref().err().copied(),

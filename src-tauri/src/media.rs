@@ -517,7 +517,10 @@ fn verify_recording(file: &mut fs::File) -> Result<()> {
 // The system file manager owns MTP enumeration, conflict UI and transfer results.
 // No renderer-provided shell names, URIs or executable paths.
 #[tauri::command]
-pub async fn open_mtp() -> Result<()> {
+pub async fn open_mtp(queue: tauri::State<'_, crate::engine::Queue>) -> Result<()> {
+    if queue.provider.occupied() {
+        return Err("portablePending");
+    }
     #[cfg(windows)]
     {
         let exe =
