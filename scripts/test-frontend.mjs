@@ -1,5 +1,6 @@
 // Load the actual production UI in an isolated browser. No IPC stubs, no phone,
 // no developer profile. Exercise offline states, navigation and language changes.
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { readFileSync, mkdtempSync, rmSync, existsSync } from "node:fs";
@@ -21,8 +22,75 @@ const binary =
       ].find(existsSync)
     : "/usr/bin/google-chrome";
 assert.ok(binary && existsSync(binary), "Chrome or Edge required");
-async function exercise(catalogs) {
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 65));
+// The first React commit can precede the locale effect. A visible button
+// alone cannot establish direction, persistence or a complete navigation tree.
+function missingLocale(doc, storage, lang) {
+  if (doc.querySelectorAll("nav button").length !== 10) return "navigation";
+  if (!doc.querySelector("h1")) return "heading";
+  if (doc.documentElement.lang !== lang) return "language";
+  if (doc.documentElement.dir !== (lang === "ar" ? "rtl" : "ltr"))
+    return "direction";
+  if (storage.getItem("4utools.locale") !== lang) return "persistence";
+  return "";
+}
+async function waitFor(
+  probe,
+  clock = () => performance.now(),
+  pause = () => new Promise((resolve) => setTimeout(resolve, 16)),
+) {
+  const deadline = clock() + 10000;
+  for (;;) {
+    const missing = probe();
+    if (!missing) return;
+    if (clock() >= deadline) throw Error(missing);
+    await pause();
+  }
+}
+// Regression: a complete nav can render before either effect, and missing
+// persistence must fail within the deadline even if all labels are visible.
+const root = { lang: "en", dir: "" };
+const doc = {
+  querySelectorAll: () => Array(10),
+  querySelector: () => ({}),
+  documentElement: root,
+};
+let elapsed = 0;
+const probe = () =>
+  missingLocale(doc, { getItem: () => (elapsed >= 3000 ? "en" : null) }, "en");
+assert.equal(probe(), "direction");
+root.dir = "ltr";
+assert.equal(probe(), "persistence");
+await waitFor(
+  probe,
+  () => elapsed,
+  async () => {
+    elapsed += 1000;
+  },
+);
+assert.equal(elapsed, 3000);
+await assert.rejects(
+  waitFor(
+    () => "persistence",
+    () => elapsed,
+    async () => {
+      elapsed += 1000;
+    },
+  ),
+  /persistence/,
+);
+
+async function exercise(catalogs, missingLocale, waitFor) {
+  const report = (result) =>
+    fetch("/done/" + parent.location.search.slice(1) + "/" + result, {
+      method: "POST",
+    });
+  const ready = async (stage, probe) => {
+    await waitFor(() => {
+      const reason = probe();
+      step = stage + "-" + (reason || "assertions");
+      return reason;
+    });
+  };
   function luminance(rgb) {
     const [r, g, b] = rgb
       .match(/\d+/g)
@@ -51,13 +119,12 @@ async function exercise(catalogs) {
     if (!cond) throw Error(step);
   };
   try {
-    for (let i = 0; i < 30 && !document.querySelector("nav button"); i++)
-      await wait();
+    await ready("startup", () => missingLocale(document, localStorage, "en"));
     for (const lang of ["en", "ar", "en"]) {
       if (document.documentElement.lang !== lang) {
         step = "switch-" + lang;
         document.querySelector("header .actions button:last-child").click();
-        await wait();
+        await ready(step, () => missingLocale(document, localStorage, lang));
       }
       const words = catalogs[lang];
       check(
@@ -106,7 +173,13 @@ async function exercise(catalogs) {
         const button = buttons[index];
         check(button.textContent.trim() === words["nav." + page]);
         button.click();
-        await wait();
+        await ready(step, () =>
+          button.getAttribute("aria-current") !== "page"
+            ? "selection"
+            : document.querySelector("h1")?.textContent !== words["nav." + page]
+              ? "heading"
+              : "",
+        );
         check(button.getAttribute("aria-current") === "page");
         check(
           document.querySelector("h1").textContent === words["nav." + page],
@@ -164,9 +237,9 @@ async function exercise(catalogs) {
           check(document.body.textContent.includes(words.wireStep2));
       }
     }
-    parent.document.body.textContent = "FRONTEND_CHECK_PASS_" + innerWidth;
+    await report("PASS_" + innerWidth);
   } catch {
-    parent.document.body.textContent = "FRONTEND_CHECK_FAILED_" + step;
+    await report("FAILED_" + step);
   }
 }
 const html = readFileSync("dist/index.html", "utf8").replace(
@@ -175,10 +248,32 @@ const html = readFileSync("dist/index.html", "utf8").replace(
     exercise.toString() +
     ")(" +
     JSON.stringify(catalogs).replaceAll("<", "\\u003c") +
+    "," +
+    missingLocale.toString() +
+    "," +
+    waitFor.toString() +
     ")</script></body>",
 );
-const server = createServer((req, res) => {
-  const viewport = req.url.match(/^\/frame\/(\d{3,4})\/(\d{3})$/);
+// Keep the outer load event pending while the real iframe runs. This avoids
+// virtual time racing renderer tasks. Each fresh profile has its own result.
+let gate;
+const server = createServer(async (req, res) => {
+  const viewport = req.url.match(/^\/frame\/(\d{3,4})\/(\d{3})\?([a-f0-9-]+)$/);
+  const done = req.url.match(
+    /^\/done\/([a-f0-9-]+)\/((?:PASS|FAILED)_[\w-]+)$/,
+  );
+  if (req.method === "POST" && done && done[1] === gate?.id) {
+    gate.resolve(done[2]);
+    res.writeHead(204).end();
+    return;
+  }
+  if (gate && req.url === "/result/" + gate.id) {
+    res.setHeader("Content-Type", "text/javascript");
+    const value = await gate.promise;
+    return res.end(
+      "document.body.textContent=" + JSON.stringify("FRONTEND_CHECK_" + value),
+    );
+  }
   if (viewport) {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     return res.end(
@@ -186,7 +281,9 @@ const server = createServer((req, res) => {
         viewport[1] +
         '" height="' +
         viewport[2] +
-        '" src="/"></iframe></body>',
+        '" src="/"></iframe><script defer src="/result/' +
+        viewport[3] +
+        '"></script></body>',
     );
   }
   if (req.url === "/") {
@@ -215,6 +312,11 @@ try {
           ? 1.5
           : 1;
     const dir = mkdtempSync(join(tmpdir(), "fourutools-ui-"));
+    gate = { id: randomUUID(), ...Promise.withResolvers() };
+    const timer = setTimeout(
+      () => gate.resolve("FAILED_browser_deadline"),
+      35000,
+    );
     try {
       const child = spawn(
         binary,
@@ -228,14 +330,15 @@ try {
           "--window-size=1440,940",
           "--force-device-scale-factor=" + scale,
           "--screen-info={1920x1080}",
-          "--virtual-time-budget=9000",
           "--dump-dom",
           "http://127.0.0.1:" +
             server.address().port +
             "/frame/" +
             width +
             "/" +
-            Math.ceil(800 / scale),
+            Math.ceil(800 / scale) +
+            "?" +
+            gate.id,
         ],
         {
           timeout: 45000,
@@ -264,6 +367,9 @@ try {
           ", 10 offline workspaces, English → Arabic → English passed",
       );
     } finally {
+      clearTimeout(timer);
+      gate.resolve("FAILED_browser_closed");
+      gate = undefined;
       rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     }
   }

@@ -218,3 +218,7 @@ The 9177728 MSI lifecycle passed on Windows Server 2022. The NSIS manifest check
 
 Rebuilt the private Windows packages from a clean 13fa3e3 with the reviewed compiler choice. Updated the release table and manifest digest. Both installer hashes, metadata agreement and MSI File table passed check-evaluation. No signing or distribution. Keep the validation history and PR #2 hosted run links with the acceptance checklist.
 
+## RC2 follow-up · Browser readiness
+
+PR desktop run 52022283304 failed before the first locale switch. A first-render probe reproduced ten buttons with direction and stored language both unset. Replace virtual-time sampling with a bounded, per-browser result handshake and explicit locale, navigation and page checks. Keep all focus, contrast, geometry and bilingual assertions. Added negative and delayed readiness regressions. Windows production build and all six layouts passed once. Repeat runs and both GitHub contexts remain required.
+
