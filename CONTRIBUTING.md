@@ -37,3 +37,7 @@ For a change proposal, include the user problem, supported access mode, platform
 
 Include app version, host OS/version, device model and Android version, transport, authorization state, and a redacted diagnostic result. Remove serial numbers, account details, message content, tokens, and personal paths unless a private report explicitly needs them.
 
+## R1 validation
+
+Follow [the test record](docs/validation.md) for locked checks and [Linux prerequisites](docs/linux-development.md). Keep platform-specific code isolated. Opt-in hardware tests need a dedicated authorized target and an independently checked adb digest. Never use a personal device for package mutation tests. Record scoped evidence without private names, paths, serials or logs. Refresh [the inventory](docs/dependencies.json) with `node scripts/inventory.mjs` after lockfile changes and review [notice obligations](docs/notices.md).
+

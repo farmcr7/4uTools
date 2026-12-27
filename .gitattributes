@@ -1,0 +1,4 @@
+# Preserve byte-for-byte copies of the SDK redistribution texts.
+docs/licenses/webview2-sdk-*.txt -text -whitespace
+*.sh text eol=lf
+docs/licenses/installer-*.txt -text -whitespace
