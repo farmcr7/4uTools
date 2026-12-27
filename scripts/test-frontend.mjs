@@ -1,4 +1,5 @@
-// Load the actual production UI in an isolated browser. No IPC stubs, no phone,
+import { exerciseConnected } from "./test-workspaces.mjs";
+// Six isolated offline frames use no IPC stubs, no phone,
 // no developer profile. Exercise offline states, navigation and language changes.
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -263,6 +264,17 @@ const html = readFileSync("dist/index.html", "utf8").replace(
     waitFor.toString() +
     ")</script></body>",
 );
+// A seventh isolated profile exercises IPC contracts with synthetic data.
+const connected = readFileSync("dist/index.html", "utf8").replace(
+  "<head>",
+  "<head><script>(" +
+    exerciseConnected.toString() +
+    ")(" +
+    JSON.stringify(catalogs).replaceAll("<", "\\u003c") +
+    "," +
+    waitFor.toString() +
+    ")</script>",
+);
 // Keep the outer load event pending while the real iframe runs. This avoids
 // virtual time racing renderer tasks. Each fresh profile has its own result.
 let gate;
@@ -290,10 +302,16 @@ const server = createServer(async (req, res) => {
         viewport[1] +
         '" height="' +
         viewport[2] +
-        '" src="/"></iframe><script defer src="/result/' +
+        '" src="' +
+        (viewport[1] === "1000" ? "/connected" : "/") +
+        '"></iframe><script defer src="/result/' +
         viewport[3] +
         '"></script></body>',
     );
+  }
+  if (req.url === "/connected") {
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    return res.end(connected);
   }
   if (req.url === "/") {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -313,7 +331,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 try {
-  for (const width of [760, 1220, 814, 610, 507, 380]) {
+  for (const width of [760, 1220, 814, 610, 507, 380, 1000]) {
     const scale =
       width === 610 || width === 380
         ? 2
@@ -369,12 +387,17 @@ try {
         out.match(/FRONTEND_CHECK_(?:PASS|FAILED)_[\w-]+/)?.[0] ||
           "No UI result",
       );
-      console.log(
-        width,
-        "CSS px, scale " +
-          scale +
-          ", 10 offline workspaces, English → Arabic → reload → English passed",
-      );
+      if (width === 1000)
+        console.log(
+          "Connected IPC fixtures passed: trust, portable tree, navigation, session changes, failure states and RTL",
+        );
+      else
+        console.log(
+          width,
+          "CSS px, scale " +
+            scale +
+            ", 10 offline workspaces, English → Arabic → reload → English passed",
+        );
     } finally {
       clearTimeout(timer);
       gate.resolve("FAILED_browser_closed");

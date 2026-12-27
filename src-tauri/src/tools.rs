@@ -248,6 +248,7 @@ impl Tool {
             || !self.path.is_absolute()
             || self.path.file_name() != Some(filename(&self.name).as_ref())
             || self.source.is_empty()
+            || !self.path.is_file()
             || self.hash != digest(&self.path, c)?
             || self.companions != crate::trust::companions(&self.path, &self.name, c)?
             || self.signed != crate::trust::authenticode(&self.path)
@@ -373,6 +374,9 @@ mod tests {
         assert_eq!(wrong.verified(&c), Err("integrity"));
         std::fs::write(file.as_path(), b"changed").unwrap();
         assert_eq!(t.verified(&c), Err("integrity"));
+        let mut absent = t.clone();
+        absent.path = dir.path().join("missing").join(filename("adb"));
+        assert_eq!(absent.verified(&c), Err("integrity"));
         assert!(detect("../adb").is_none());
     }
 }

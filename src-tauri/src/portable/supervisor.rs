@@ -157,7 +157,12 @@ pub(crate) fn execute(job: &Job, journal: Journal) -> Result<Value> {
         request: job.request.clone(),
         words: crate::catalog(job.db)?,
         cancel: job.cancel.clone(),
-        until: Instant::now() + Duration::from_secs(3600),
+        until: Instant::now()
+            + Duration::from_secs(if job.request.kind == "portableBrowse" {
+                30
+            } else {
+                3600
+            }),
         journal,
         progress,
     };

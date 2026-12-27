@@ -1,4 +1,6 @@
-import { createContext, useContext, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { issueOf, readOnce, type Target } from "./queries";
+import { createContext, useContext, useState, useEffect } from "react";
 import { formatNumber, type Locale } from "./localization";
 export type Tool = {
   name: string;
@@ -54,6 +56,13 @@ export type Workspace = {
   settings: Settings;
   device?: Device;
   ready: boolean;
+  approved: boolean;
+  target?: Target;
+  invalidate: () => void;
+  detected?: boolean;
+  trustIssue: boolean;
+  discovering: boolean;
+  multiple: boolean;
   server?: string;
   run: <T>(
     kind: string,
@@ -96,27 +105,95 @@ export function FactsGrid({ data }: { data: Facts }) {
     </dl>
   );
 }
+function AdbTrust() {
+  const { l, call, reload, detected, trustIssue } = useWorkspace();
+  const [tool, setTool] = useState<Tool>();
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState("");
+  async function inspect(custom: boolean) {
+    wait(true);
+    setTool(undefined);
+    fail("");
+    try {
+      setTool(await invoke<Tool>("candidate", { name: "adb", custom }));
+    } catch (e) {
+      fail(e === "missing" ? "error.adbExecutableMissing" : issueOf(e));
+    } finally {
+      wait(false);
+    }
+  }
+  async function approve() {
+    if (!tool) return;
+    wait(true);
+    try {
+      const approved = await call<Tool>("approve", { tool });
+      setTool(undefined);
+      if (approved) await reload();
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div>
+      <h2>
+        {l(
+          trustIssue
+            ? "integrity"
+            : detected === false
+              ? "error.adbExecutableMissing"
+              : "setupAdb",
+        )}
+      </h2>
+      <p>{l(detected === false ? "adbLocate" : "adbConsent")}</p>
+      <div className="actions">
+        <button disabled={busy} onClick={() => inspect(false)}>
+          {l("detect")}
+        </button>
+        <button disabled={busy} onClick={() => inspect(true)}>
+          {l("choose")}
+        </button>
+      </div>
+      {busy && <p role="status">{l("running")}</p>}
+      {error && <p role="alert">{l(error)}</p>}
+      {tool && (
+        <div className="notice">
+          <Evidence tool={tool} />
+          <p>{l("trust")}</p>
+          <button className="primary" disabled={busy} onClick={approve}>
+            {l("approve")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function NeedDevice() {
-  const { l, device, settings, setPage } = useWorkspace();
+  const { l, device, settings, approved, discovering, multiple, server } =
+    useWorkspace();
+  if (discovering)
+    return <section role="status">{l("loadingDevices")}</section>;
+  const status = device
+    ? device.freshness !== "current"
+      ? "device.lastKnownDescription"
+      : device.state === "authorized"
+        ? undefined
+        : "device." + device.state
+    : multiple
+      ? "selectTarget"
+      : server === "available"
+        ? "noAdbDevice"
+        : "device.waiting";
   return (
     <section>
-      <h2>
-        {device
-          ? device.state === "authorized" && device.freshness === "current"
-            ? l("setupAdb")
-            : l(
-                device.freshness === "current"
-                  ? "device." + device.state
-                  : "device.lastKnown",
-              )
-          : l("device.waiting")}
-      </h2>
-      <p>{l("adbHelp")}</p>
-      <p>{l("linuxUsb")}</p>
-      {settings.platform === "linux" && <p>{l("linux")}</p>}
-      <button className="primary" onClick={() => setPage("settings")}>
-        {l("nav.settings")}
-      </button>
+      {status && <h2 role="status">{l(status)}</h2>}
+      {!approved && <AdbTrust />}
+      <details>
+        <summary>{l("connectionHelp")}</summary>
+        <p>{l("adbHelp")}</p>
+        <p>{l("linuxUsb")}</p>
+        {settings.platform === "linux" && <p>{l("linux")}</p>}
+      </details>
     </section>
   );
 }
@@ -128,110 +205,277 @@ type PortableEntry = {
   size: number;
 };
 type PortablePage = { rows: PortableEntry[]; write: boolean };
-export function Mtp() {
-  const { l, call, locale, run } = useWorkspace();
-  const [destination, setDestination] = useState("");
-  const [pending, setPending] = useState(false);
-  const [count, setCount] = useState<number>();
-  const [page, setList] = useState<PortablePage>();
-  const [trail, setTrail] = useState<PortableEntry[]>([]);
-  const [keepBoth, keep] = useState(false);
-  async function browse(next: PortableEntry[]) {
-    setPending(true);
-    try {
-      const data = await run<PortablePage>("portableBrowse", {
-        keys: next.map((n) => n.key),
-      });
-      setList(data);
-      setTrail(data ? next : []);
-    } finally {
-      setPending(false);
-    }
-  }
-  async function transfer(action: string, next = trail) {
-    setPending(true);
-    setDestination("");
-    try {
-      const result = await run<{ destination: string }>(
-        action,
-        { keys: next.map((n) => n.key), keepBoth },
-        l("portableTreeWarn"),
-      );
-      if (result) setDestination(result.destination);
-      else {
-        setList(undefined);
-        setTrail([]);
+// ADB selection never identifies a portable target. Poll only cheap root
+// identity while this workspace is visible. A changed set retires the tree.
+export function Mtp({ summary = false }: { summary?: boolean }) {
+  const { l, locale, call, setPage } = useWorkspace();
+  const [roots, setRoots] = useState<PortablePage>();
+  const [issue, setIssue] = useState("");
+  const [epoch, refresh] = useState(0);
+  useEffect(() => {
+    let live = true;
+    let timer: number;
+    let running = false;
+    let retryDelay = 1500;
+    async function observe() {
+      if (running) return;
+      running = true;
+      let delay = 10000;
+      try {
+        const result = await readOnce<PortablePage>("portable_roots");
+        if (!live) return;
+        setIssue("");
+        retryDelay = 1500;
+        setRoots(result);
+      } catch (error) {
+        if (!live) return;
+        if (error === "busy") {
+          delay = retryDelay;
+          retryDelay = Math.min(10000, retryDelay * 2);
+        } else {
+          setRoots(undefined);
+          setIssue(issueOf(error));
+        }
       }
-    } finally {
-      setPending(false);
+      running = false;
+      if (live)
+        timer = window.setTimeout(() => {
+          if (document.visibilityState !== "hidden") void observe();
+        }, delay);
     }
-  }
+    function visible() {
+      if (document.visibilityState === "visible") {
+        clearTimeout(timer);
+        void observe();
+      }
+    }
+    document.addEventListener("visibilitychange", visible);
+    void observe();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [epoch]);
+  const scan = () => {
+    setIssue("");
+    setRoots(undefined);
+    refresh((n) => n + 1);
+  };
+  const devices = roots?.rows ?? [];
   return (
-    <section aria-busy={pending}>
-      <div>
+    <section>
+      <div className="split">
         <h2>{l("mtpTitle")}</h2>
-        <p>{l("mtpHelp")}</p>
-        <p>{l("portableWarn")}</p>
-        {destination && <code dir="auto">{destination}</code>}
-      </div>
-      <div className="actions">
-        <button
-          disabled={pending}
-          onClick={async () => {
-            setPending(true);
-            try {
-              setCount(await call<number>("portable_count"));
-            } finally {
-              setPending(false);
-            }
-          }}
-        >
-          {l("checkPortable")}
-        </button>
-        {count !== undefined && (
-          <span role="status">
-            {l("portable")} · {formatNumber(locale, count)}
-          </span>
+        {summary ? (
+          <button onClick={() => setPage("files")}>{l("nav.files")}</button>
+        ) : (
+          <button disabled={!roots && !issue} onClick={scan}>
+            {l("checkPortable")}
+          </button>
         )}
-        <button
-          disabled={pending}
-          onClick={async () => {
-            setPending(true);
-            setDestination("");
+      </div>
+      {!roots && !issue && <p role="status">{l("loadingPortable")}</p>}
+      {issue && (
+        <p role="alert">
+          {l(
+            issue === "restricted"
+              ? "portableDenied"
+              : issue === "unsupported"
+                ? "portableUnavailable"
+                : issue,
+          )}
+        </p>
+      )}
+      {roots && (
+        <p role="status">
+          {devices.length
+            ? l("portable") + " · " + formatNumber(locale, devices.length)
+            : l("noPortable")}
+        </p>
+      )}
+      {summary
+        ? devices.map((d) => (
+            <bdi className="row" key={d.key}>
+              {d.name}
+            </bdi>
+          ))
+        : !!devices.length && (
+            <PortableTree
+              key={JSON.stringify(devices.map((d) => d.key).sort())}
+              roots={roots!}
+              rescan={scan}
+            />
+          )}
+      {!summary && (
+        <>
+          <details>
+            <summary>{l("portableHelp")}</summary>
+            <p>{l("mtpHelp")}</p>
+            <p>{l("portableWarn")}</p>
+          </details>
+          <div className="actions">
+            <ImportOne />
+            <button onClick={() => call("open_mtp")}>{l("mtp")}</button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function ImportOne() {
+  const { l, run } = useWorkspace();
+  const [busy, wait] = useState(false);
+  const [saved, set] = useState("");
+  return (
+    <>
+      <button
+        disabled={busy}
+        onClick={async () => {
+          wait(true);
+          set("");
+          try {
             const result = await run<{ destination: string }>(
               "portableImport",
               {},
               l("portableWarn"),
             );
-            setDestination(result?.destination || "");
-            setPending(false);
-          }}
+            if (result) set(result.destination);
+          } finally {
+            wait(false);
+          }
+        }}
+      >
+        {l("portableImport")}
+      </button>
+      {saved && <code dir="auto">{saved}</code>}
+    </>
+  );
+}
+
+function PortableTree({
+  roots,
+  rescan,
+}: {
+  roots: PortablePage;
+  rescan: () => void;
+}) {
+  const { l, locale, run } = useWorkspace();
+  const [destination, setDestination] = useState("");
+  const [working, setWorking] = useState(false);
+  const [keepBoth, keep] = useState(false);
+  const [request, go] = useState(() => ({
+    trail: roots.rows.length === 1 ? [roots.rows[0]] : ([] as PortableEntry[]),
+    descend: true,
+  }));
+  const { trail } = request;
+  const [result, setResult] = useState<{
+    request: typeof request;
+    page?: PortablePage;
+    issue?: string;
+  }>();
+  useEffect(() => {
+    if (!trail.length) return;
+    let current = true;
+    void readOnce<PortablePage>("operate", {
+      request: {
+        kind: "portableBrowse",
+        data: { keys: trail.map((n) => n.key) },
+      },
+    }).then(
+      (page) => {
+        if (!current) return;
+        const only = page.rows[0];
+        // Never infer a writable target and never descend into a user folder.
+        if (
+          request.descend &&
+          trail.length === 1 &&
+          page.rows.length === 1 &&
+          only.dir &&
+          !only.copy
+        ) {
+          go({ trail: [...trail, only], descend: false });
+        } else setResult({ request, page });
+      },
+      (error) => {
+        if (current) setResult({ request, issue: issueOf(error) });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [request, trail]);
+  const page = !trail.length
+    ? roots
+    : result?.request === request
+      ? result.page
+      : undefined;
+  const issue = result?.request === request ? result.issue : undefined;
+  const pending = working || (!page && !issue);
+  function browse(next: PortableEntry[], descend = false) {
+    setDestination("");
+    go({ trail: next, descend });
+  }
+  async function transfer(action: string, next = trail) {
+    setWorking(true);
+    setDestination("");
+    try {
+      const receipt = await run<{ destination: string }>(
+        action,
+        { keys: next.map((n) => n.key), keepBoth },
+        l("portableTreeWarn"),
+      );
+      if (receipt) {
+        setDestination(receipt.destination);
+        if (action !== "portableGet") go({ trail, descend: false });
+      } else go({ trail: [], descend: false });
+    } finally {
+      setWorking(false);
+    }
+  }
+  return (
+    <div aria-busy={pending}>
+      <div className="actions">
+        <button
+          disabled={working || !trail.length}
+          onClick={() => browse(trail.slice(0, -1))}
         >
-          {l("portableImport")}
+          {l("portableUp")}
         </button>
-        <button disabled={pending} onClick={() => call("open_mtp")}>
-          {l("mtp")}
+        <button
+          disabled={pending}
+          onClick={() => (trail.length ? browse(trail) : rescan())}
+        >
+          {l("portableRefresh")}
         </button>
-        <button disabled={pending} onClick={() => browse([])}>
-          {l("portableBrowse")}
-        </button>
+        <bdi>{trail.map((n) => n.name).join(" / ")}</bdi>
       </div>
-      {pending && <p role="status">{l("running")}</p>}
+      {destination && <code dir="auto">{destination}</code>}
+      {pending && (
+        <p role="status">
+          {l(
+            working
+              ? "running"
+              : trail.length === 1
+                ? "loadingStorage"
+                : "loadingFiles",
+          )}
+        </p>
+      )}
+      {issue && (
+        <p className="notice" role="alert">
+          {l(
+            issue === "restricted"
+              ? "portableDenied"
+              : issue === "unsupported"
+                ? "portableUnavailable"
+                : issue,
+          )}
+        </p>
+      )}
       {page && (
         <>
-          <p>{l("portableTreeWarn")}</p>
-          <div className="actions">
-            <button
-              disabled={pending || !trail.length}
-              onClick={() => browse(trail.slice(0, -1))}
-            >
-              {l("portableUp")}
-            </button>
-            <button disabled={pending} onClick={() => browse(trail)}>
-              {l("portableRefresh")}
-            </button>
-            <bdi>{trail.map((n) => n.name).join(" / ")}</bdi>
-          </div>
           {trail.length >= 2 &&
             (page.write ? (
               <div className="actions">
@@ -259,35 +503,43 @@ export function Mtp() {
               {l("portableKeep")}
             </label>
           )}
-          {!page.rows.length && <p role="status">{l("portableEmpty")}</p>}
-          {page.rows.map((n) => (
-            <div key={n.key} className="row split">
-              {n.dir ? (
-                <button
-                  disabled={pending}
-                  onClick={() => browse([...trail, n])}
-                >
-                  <bdi>{n.name}</bdi>
-                </button>
-              ) : (
-                <span>
-                  <bdi>{n.name}</bdi> · {formatNumber(locale, n.size)} B
-                </span>
-              )}
-              {n.copy && (
-                <button
-                  disabled={pending}
-                  aria-label={l("portableGet") + " " + n.name}
-                  onClick={() => transfer("portableGet", [...trail, n])}
-                >
-                  {l("portableGet")}
-                </button>
-              )}
-            </div>
-          ))}
+          {!page.rows.length && (
+            <p role="status">
+              {l(trail.length === 1 ? "noStorage" : "portableEmpty")}
+            </p>
+          )}
+          <div className="scroll">
+            {page.rows.map((n) => (
+              <div key={n.key} className="row split">
+                {n.dir ? (
+                  <button
+                    disabled={pending}
+                    onClick={() => browse([...trail, n], true)}
+                  >
+                    <bdi>{n.name}</bdi>
+                  </button>
+                ) : (
+                  <span>
+                    <bdi>{n.name}</bdi> · {formatNumber(locale, n.size)}{" "}
+                    {l("bytes")}
+                  </span>
+                )}
+                {n.copy && (
+                  <button
+                    disabled={pending}
+                    aria-label={l("portableGet") + " " + n.name}
+                    onClick={() => transfer("portableGet", [...trail, n])}
+                  >
+                    {l("portableGet")}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          {trail.length >= 2 && <p>{l("portableTreeWarn")}</p>}
         </>
       )}
-    </section>
+    </div>
   );
 }
 function Evidence({ tool }: { tool: Tool }) {
@@ -468,8 +720,7 @@ export function ToolSetup({ name }: { name: string }) {
   );
 }
 export function Wireless() {
-  const { l, device, run, settings, server, ready } = useWorkspace();
-  const approved = hasApproval(settings, "adb");
+  const { l, device, run, approved, server, ready } = useWorkspace();
   const canConnect = approved && server === "available";
   const [wireBusy, setWireBusy] = useState(false);
   const [stage, setStage] = useState("");
@@ -494,6 +745,17 @@ export function Wireless() {
   }
   return (
     <section>
+      {device && (
+        <h2>
+          <bdi>{device.model || device.product || l("format.deviceName")}</bdi>{" "}
+          ·{" "}
+          {l(
+            device.freshness === "current"
+              ? "short." + device.state
+              : "device.lastKnown",
+          )}
+        </h2>
+      )}
       <p>{l("wireHelp")}</p>
       <ol>
         {["wireStep1", "wireStep2", "wireStep3"].map((step) => (
@@ -505,7 +767,7 @@ export function Wireless() {
           {l(wireBusy ? "running" : stage)}
         </p>
       )}
-      {!approved && <ToolSetup name="adb" />}
+      {!approved && <AdbTrust />}
       {device?.state === "authorized" &&
         device.freshness === "current" &&
         device.serial.includes("._adb-") && <p>{l("mdnsHelp")}</p>}
@@ -560,7 +822,13 @@ export function Wireless() {
     </section>
   );
 }
-export function Screen({ facts }: { facts: Facts }) {
+export function Screen({
+  facts,
+  refresh,
+}: {
+  facts: Facts;
+  refresh: () => void;
+}) {
   const { l, run, settings } = useWorkspace();
   const approved = hasApproval(settings, "scrcpy");
   const api = Number(facts.api);
@@ -582,7 +850,7 @@ export function Screen({ facts }: { facts: Facts }) {
       {!canMirror && (
         <div className="notice split">
           <span>{l(facts.api ? "unsupported" : "needsApi")}</span>
-          <button onClick={() => run("facts")}>{l("refresh")}</button>
+          <button onClick={refresh}>{l("refresh")}</button>
         </div>
       )}
       <div className="actions">
@@ -694,7 +962,12 @@ export function Diagnostics({ facts }: { facts: Facts }) {
   );
   return (
     <section>
-      {!ready && <p>{l("offlineReport")}</p>}
+      {!ready && (
+        <>
+          <NeedDevice />
+          <p>{l("offlineReport")}</p>
+        </>
+      )}
       <p>{l("privacyWarn")}</p>
       <div className="actions">
         <button

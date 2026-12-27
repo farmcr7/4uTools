@@ -2,6 +2,8 @@
 
 **R1 NOT READY — BLOCKED BY EXPLICITLY LISTED ITEMS**
 
+**After RC3**. [Automatic workspace evidence](evidence/DEVICE_WORKSPACES.md) adds a limited physical read check on Windows. The old 0.9.2 binaries do not include the change. Rebuild and requalify before distribution. The gate statuses below apply to the RC3 baseline.
+
 [Product scope](../SPEC.md) remains authoritative. Baseline 1706e93, private 0.9.2 source `bd6e23f62862d6ca58edb4276fd63c2938382936`, 2026-12-27 UTC. [Acceptance](acceptance.md) preserves earlier evidence. [Twelve gates](evidence/RELEASE_CHECKLIST.md) determine the decision. No approval follows from automation.
 
 COMPLETE means the named check is evidenced within its scope. IN PROGRESS means some criteria remain. BLOCKED needs a missing environment or dependency. REQUIRES HUMAN ACTION needs authority or independent judgment. NOT APPLICABLE denotes an explicit exclusion. P0 prevents safe distribution or approval. P1 prevents qualification for the stated target. P2 is outside R1. The severity applies to the consequence of missing evidence, without implying every risk has been observed.

@@ -169,3 +169,11 @@ An explicit language choice takes precedence over late settings responses during
 
 The [private package record](docs/evidence/ARTIFACT_MANIFEST.md) separates the clean source from later evidence edits. The verifier checks the recorded manifest, binary, package sizes, hashes and eight input records. Debian preparation checks exact regular file names including control metadata after removal of the playback plug-in. The native review gate separately requires known installer input paths and final decisions.
 
+## Device-driven read lifecycle
+
+The startup snapshot and four-second ADB observations remain independent of binary execution. Selection filters disconnected and stale rows. A sole current row may replace an absent one. The desktop checks saved adb approval via verify_tool before enabling workspaces. In-place candidate, explicit native approve and settings reload retain the existing executable, companion and signature checks. Every device command still resolves its exact generation in Rust.
+
+The shared React read hook invokes operate for facts, packages or browse. Navigation, target ID, generation and folder determine the active observation. Effect cleanup ignores late replies and the render key hides prior data during a change. An in-flight promise map coalesces equivalent reads and removes settled entries. Only a new entry, target change or requested refresh reloads those lists. Existing write plans and dialogs stay separate. Activity receives job events.
+
+Overview and Files observe portable_roots on entry and while visible at ten-second intervals, backing off when the queue is occupied. This read uses the provider reservation and a 15-second supervisor budget without recurring history writes. A changed root set retires the open tree. Files resolves a unique root and storage with at most two automatic portableBrowse operations, each with a 30-second caller budget plus cleanup grace. A manual parent action remains at that level. Nested browsing and transfers use validated opaque paths independent of ADB. The exclusive queue and pending-provider rules remain in force. No recursive polling or shell handoff is needed.
+

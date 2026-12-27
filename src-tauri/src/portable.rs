@@ -6,16 +6,29 @@ use supervisor::Task;
 pub(crate) use supervisor::{execute, Journal, Slot};
 #[tauri::command]
 pub async fn portable_count(app: tauri::AppHandle) -> Result<usize> {
+    observe(app, |_, _| count()).await
+}
+#[tauri::command]
+pub async fn portable_roots(app: tauri::AppHandle) -> Result<Value> {
+    observe(app, tree::roots).await
+}
+async fn observe<T: Send + 'static>(
+    app: tauri::AppHandle,
+    read: fn(&CancellationToken, std::time::Instant) -> Result<T>,
+) -> Result<T> {
     use std::time::{Duration, Instant};
     use tauri::Manager;
     tauri::async_runtime::spawn_blocking(move || {
         let queue = app.state::<crate::engine::Queue>();
         queue.idle(|| {
+            let token = CancellationToken::default();
+            let worker = token.clone();
+            let until = Instant::now() + Duration::from_secs(15);
             supervisor::supervise(
                 &queue.provider,
-                &CancellationToken::default(),
-                Instant::now() + Duration::from_secs(15),
-                count,
+                &token,
+                until,
+                move || read(&worker, until),
                 || {},
             )
         })
@@ -49,6 +62,129 @@ fn count() -> Result<usize> {
         })();
         CoUninitialize();
         result
+    }
+}
+
+#[cfg(test)]
+mod workspace_checks {
+    use super::*;
+    use crate::{
+        device::{discover_devices, DeviceRegistry, DeviceState, DeviceTarget},
+        engine::{Queue, Request},
+        files::Plans,
+        store::Store,
+        tools::Tool,
+    };
+    use std::sync::{Arc, Mutex};
+
+    // Opt-in read paths only. Use an ephemeral store, never the application
+    // profile. Do not print names, serials, paths or package inventory.
+    fn read(
+        db: &Store,
+        registry: &Arc<Mutex<DeviceRegistry>>,
+        target: Option<DeviceTarget>,
+        kind: &str,
+        data: Value,
+    ) -> Result<Value> {
+        assert!(matches!(
+            kind,
+            "portableBrowse" | "facts" | "browse" | "packages"
+        ));
+        Job {
+            db,
+            queue: &Queue::default(),
+            plans: &Plans::default(),
+            devices: registry.clone(),
+            emit: &|_, _| {},
+            id: uuid::Uuid::new_v4().to_string(),
+            request: Request {
+                kind: kind.into(),
+                target,
+                data,
+                confirmed: false,
+            },
+            cancel: Default::default(),
+        }
+        .execute()
+    }
+    #[test]
+    #[ignore = "read-only, one authorized Android and explicitly pinned SDK adb"]
+    fn workspace_adb_readonly() -> Result<()> {
+        let expected = std::env::var("FOURUTOOLS_TEST_ADB_SHA256").map_err(|_| "missing")?;
+        let adb = Tool::candidate("adb", false)?;
+        assert!(adb.hash == expected.to_lowercase());
+        let db = Store::open(Path::new(":memory:"))?;
+        let registry = Arc::new(Mutex::new(DeviceRegistry::default()));
+        let snap = discover_devices(&registry);
+        assert_eq!(snap.devices.len(), 1);
+        let d = &snap.devices[0];
+        assert!(d.state == DeviceState::Authorized);
+        let run = |kind, data| {
+            read(
+                &db,
+                &registry,
+                Some(DeviceTarget {
+                    device_id: d.device_id.clone(),
+                    session_generation: d.session_generation,
+                }),
+                kind,
+                data,
+            )
+        };
+        assert!(matches!(run("packages", Value::Null), Err("missing")));
+        adb.approve(&db)?;
+        Tool::load(&db, "adb")?.verified(&Default::default())?;
+        let facts = run("facts", Value::Null)?;
+        assert!(facts["model"].is_string() && facts["api"].is_string());
+        println!(
+            "Facts returned. Pixel 5 Android 14 API 34 match {}",
+            facts["model"] == "Pixel 5" && facts["android"] == "14" && facts["api"] == "34"
+        );
+        let inventory = run("packages", Value::Null)?;
+        let packages = inventory.as_array().ok_or("invalid")?;
+        assert!(
+            !packages.is_empty()
+                && packages
+                    .iter()
+                    .all(|r| r["name"].is_string() && r["system"].is_boolean())
+        );
+        println!("Package inventory rows {}", packages.len());
+        let list = run("browse", json!({"path":""}))?;
+        println!(
+            "Shared root rows {}",
+            list.as_array().ok_or("invalid")?.len()
+        );
+        Ok(())
+    }
+    #[test]
+    #[ignore = "read-only metadata from exactly one portable device and one storage"]
+    fn workspace_portable_readonly() -> Result<()> {
+        let db = Store::open(Path::new(":memory:"))?;
+        let registry = Arc::new(Mutex::new(DeviceRegistry::default()));
+        let cancel = CancellationToken::default();
+        let worker = cancel.clone();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        let mut list = supervisor::supervise(
+            &Arc::new(Slot::default()),
+            &cancel,
+            until,
+            move || tree::roots(&worker, until),
+            || {},
+        )?;
+        let mut keys = Vec::new();
+        for level in ["devices", "storage", "entries"] {
+            let rows = list["rows"].as_array().ok_or("invalid")?;
+            println!("Portable {level} count {}", rows.len());
+            if level == "entries" {
+                break;
+            }
+            if rows.len() != 1 || rows[0]["dir"] != true {
+                return Err("target");
+            }
+            keys.push(rows[0]["key"].as_str().ok_or("invalid")?.to_owned());
+            list = read(&db, &registry, None, "portableBrowse", json!({"keys":keys}))?;
+        }
+        Ok(())
     }
 }
 use crate::{engine::Job, process::CancellationToken};

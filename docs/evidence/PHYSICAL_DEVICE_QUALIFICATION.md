@@ -1,6 +1,6 @@
 # RC3 physical qualification
 
-**BLOCKED** for every row and case. On 2026-12-27 the Windows workstation reported zero ADB rows, zero present WPD entries and zero WPD roots. No physical Linux session was available. Neither a previous Pixel observation nor a virtual Android device qualifies this revision. Use [the candidate record](R1_RELEASE_CANDIDATE.md) and [detailed case cards](../qualification.md).
+**BLOCKED** for full RC3 qualification. A [later source-only read check](DEVICE_WORKSPACES.md) returned Android facts, inventory and separate WPD listings. The old installer has no evidence for the new behavior. On 2026-12-27 the Windows workstation reported zero ADB rows, zero present WPD entries and zero WPD roots. No physical Linux session was available. Neither a previous Pixel observation nor a virtual Android device qualifies this revision. Use [the candidate record](R1_RELEASE_CANDIDATE.md) and [detailed case cards](../qualification.md).
 
 ## Operator run sheet
 
@@ -21,7 +21,7 @@ Use one row per actual host, installer and device combination. Replace target pl
 
 | Manufacturer target | Model | Android | Windows version | Linux distribution | ADB | MTP | Transfer | APK | scrcpy | Wireless | Test date | Evidence | Result |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Google Pixel | — | — | — | — | — | — | — | — | — | — | — | — | BLOCKED |
+| Google | Pixel 5 | 14 / API 34 | 11 Pro x64 | — | Read pass | Listing only | — | Inventory only | — | — | 2026-12-27 | [Source probe](DEVICE_WORKSPACES.md) | BLOCKED for full qualification |
 | Samsung | — | — | — | — | — | — | — | — | — | — | — | — | BLOCKED |
 | Third OEM | — | — | — | — | — | — | — | — | — | — | — | — | BLOCKED |
 | Same-model pair | — | — | — | — | — | — | — | — | — | — | — | — | BLOCKED |

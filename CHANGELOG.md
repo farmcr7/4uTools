@@ -238,3 +238,9 @@ Documented the RC2 follow-up's ownership, caller wait and recovery limits, separ
 
 Recorded [source automation](docs/evidence/R1_AUTOMATED_VERIFICATION.md), the [private manifest](docs/evidence/ARTIFACT_MANIFEST.md), embedded native inputs, qualification procedures and [release blockers](docs/R1_FINALIZATION.md). Eight source jobs passed. Hardware, native distribution decisions, production signing, independent review and client qualification remain open. No merge or release.
 
+## 2026-12-27 — Automatic device workspaces
+
+- Added scoped, deduplicated reads for facts, files, backups and packages, and independent portable root discovery with bounded automatic storage traversal.
+- Added explicit in-place ADB approval, revalidation of persisted trust, localized loading, absence and error states, and rejection of incomplete inventory output.
+- Verified read-only [Pixel 5 and WPD paths](docs/evidence/DEVICE_WORKSPACES.md), added a connected-state browser fixture and preserved offline and RTL assertions. Previous RC3 artifacts remain historical.
+

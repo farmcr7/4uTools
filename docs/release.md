@@ -1,5 +1,7 @@
 # 0.9.2 private candidate · R1 RC3
 
+**Historical packages.** These files predate [automatic workspace loading](evidence/DEVICE_WORKSPACES.md). The current source must fail the recorded-input drift check until a fresh candidate is built and verified.
+
 **Not release-ready.** This is an unsigned internal review build of the R1 work. It reserves 1.0.0 for a qualified release and uses a numeric pre-1.0 version across Cargo, Tauri, npm and both installer formats. No public release, tag, repository merge, remote binary upload or production signing was performed.
 
 ## Changes since M1

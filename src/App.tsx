@@ -28,10 +28,12 @@ import {
   type Facts,
   type Entry,
 } from "./workspace";
+import { issueOf, readOnce, selection, useDeviceRead } from "./queries";
 import { compareSessions } from "./compare";
 import { Files, Apps } from "./Managers";
 type Snapshot = {
   adbServer: string;
+  adbExecutableFound: boolean;
   observation: string;
   error?: { messageKey: string };
   devices: Device[];
@@ -71,7 +73,12 @@ export default function App() {
     [backupsOnly, filterHistory] = useState(false),
     [backupJobs, backupHistory] = useState<Entry[]>([]),
     [progress, tick] = useState<Progress>(),
-    [report, store] = useState<{ key: string; data: Facts }>();
+    [trustIssue, setTrustIssue] = useState(false),
+    [discovered, setDiscovered] = useState(false),
+    [configured, setConfigured] = useState(false);
+  const invalidate = useCallback(() => setTrustIssue(true), []);
+  const settingsSequence = useRef(0);
+  const historySequence = useRef(0);
   const refreshing = useRef(false);
   // A late settings response must never undo a newer explicit choice.
   const languageChosen = useRef(false);
@@ -90,8 +97,14 @@ export default function App() {
       stopComparing.current = false;
       await compareSessions(
         list,
-        (target) =>
-          invoke<Facts>("operate", { request: { kind: "facts", target } }),
+        ({ deviceId, sessionGeneration }) =>
+          readOnce<Facts>("operate", {
+            request: {
+              kind: "facts",
+              target: { deviceId, sessionGeneration },
+              data: {},
+            },
+          }),
         (item) =>
           compare((rows) =>
             rows.map((row) => (row.target === item.target ? item : row)),
@@ -114,15 +127,28 @@ export default function App() {
     [],
   );
   const reload = useCallback(async () => {
+    const sequence = ++settingsSequence.current;
     const v = await call<Settings>("settings");
+    let invalid = false;
+    if (v && hasApproval(v, "adb")) {
+      try {
+        invalid = !(await readOnce<boolean>("verify_tool", { name: "adb" }));
+      } catch {
+        invalid = true;
+      }
+    }
+    if (sequence !== settingsSequence.current) return;
+    setConfigured(true);
+    setTrustIssue(!v || invalid);
     if (v) {
       configure(v);
       if (v.locale && !languageChosen.current) language(v.locale);
     }
   }, [call]);
   const loadHistory = useCallback(async () => {
+    const sequence = ++historySequence.current;
     const h = await call<Entry[]>("history");
-    if (h) history(h);
+    if (h && sequence === historySequence.current) history(h);
   }, [call]);
   useEffect(() => {
     if (!backupsOnly) return;
@@ -144,11 +170,9 @@ export default function App() {
       if (next) {
         snap(next);
         if (next.observation === "fresh") time(new Date());
-        select(
-          (id) =>
-            id || (next.devices.length === 1 ? next.devices[0].deviceId : ""),
-        );
+        select((id) => selection(id, next.devices));
       } else snap(undefined);
+      setDiscovered(true);
       refreshing.current = false;
       spin(false);
     },
@@ -190,11 +214,42 @@ export default function App() {
   ]);
   const ready =
     device?.state === "authorized" && device.freshness === "current";
-  const facts = report?.key === key ? report.data : {};
+
   const active = jobs.filter((e) =>
     ["queued", "running", "verifying"].includes(e.status),
   );
-  const approved = hasApproval(settings, "adb");
+  const approved = !trustIssue && hasApproval(settings, "adb");
+  const target =
+    ready && approved && device
+      ? {
+          deviceId: device.deviceId,
+          sessionGeneration: device.sessionGeneration,
+        }
+      : undefined;
+  const factsQuery = useDeviceRead<Facts>(
+    "facts",
+    ["overview", "screen", "diagnostics"].includes(page) ? target : undefined,
+    invalidate,
+    page,
+  );
+  const facts = factsQuery.data ?? {};
+  const factsStatus = factsQuery.loading ? (
+    <p role="status">{l("loadingFacts")}</p>
+  ) : factsQuery.issue ? (
+    <div className="notice" role="alert">
+      {l(factsQuery.issue)}
+      <button onClick={factsQuery.refresh}>{l("refresh")}</button>
+    </div>
+  ) : null;
+  const scope = page + key;
+  const activeScope = useRef({ scope });
+  if (activeScope.current.scope !== scope) activeScope.current = { scope };
+  const view = activeScope.current;
+  useEffect(() => {
+    fail("");
+    notify("");
+    reveal(false);
+  }, [scope]);
   const run = async <T,>(kind: string, data: object = {}, warning?: string) => {
     const target = device
       ? {
@@ -215,23 +270,25 @@ export default function App() {
     ].includes(kind);
     fail("");
     notify("");
-    const result = await call<T>("operate", {
-      request: {
-        kind,
-        data,
-        target: host ? undefined : target,
-        confirmed: !!warning,
-      },
-    });
-    if (result !== undefined && warning) notify("done");
-    if (kind === "facts" && result) store({ key, data: result as Facts });
+    let result: T | undefined;
+    try {
+      result = await invoke<T>("operate", {
+        request: {
+          kind,
+          data,
+          target: host ? undefined : target,
+          confirmed: !!warning,
+        },
+      });
+      if (activeScope.current === view && result !== undefined && warning)
+        notify("done");
+    } catch (e) {
+      if (activeScope.current === view) fail(issueOf(e));
+    }
     await loadHistory();
     return result;
   };
-  useEffect(() => {
-    reveal(false);
-    if (ready && approved) void run("facts");
-  }, [key, approved]);
+
   const online = snapshot?.observation === "fresh";
   const changeLanguage = async () => {
     const next = locale === "ar" ? "en" : "ar";
@@ -292,7 +349,7 @@ export default function App() {
     snapshot?.devices.filter(
       (d) => d.state === "authorized" && d.freshness === "current",
     ) || [];
-  const first = settings.platform && !settings.welcome;
+  const first = settings.platform && !settings.welcome && !approved && !device;
   const overview = (
     <>
       {approved && (candidates.length > 1 || comparison.length > 0) && (
@@ -362,28 +419,6 @@ export default function App() {
           })}
         </section>
       )}
-      {first && (
-        <section className="intro">
-          <h2>{l("intro")}</h2>
-          <p>{l("description")}</p>
-          <ol>
-            {["welcomeUsb", "welcomeAdb", "welcomeTrust"].map((k) => (
-              <li key={k}>{l(k)}</li>
-            ))}
-          </ol>
-          <p>{l("privacy")}</p>
-          <button
-            className="primary"
-            onClick={async () => {
-              await call("preference", { key: "welcome", value: "done" });
-              await reload();
-              setPage("settings");
-            }}
-          >
-            {l("start")}
-          </button>
-        </section>
-      )}
       {device && (
         <section>
           <div className="split">
@@ -431,12 +466,36 @@ export default function App() {
         <section>
           <div className="split">
             <h2>{l("facts")}</h2>
-            <button onClick={() => run("facts")}>{l("refresh")}</button>
+            <button disabled={factsQuery.loading} onClick={factsQuery.refresh}>
+              {l("refresh")}
+            </button>
           </div>
+          {factsStatus}
           <FactsGrid data={facts} />
         </section>
       )}
-      <Mtp />
+      <Mtp summary />
+      {first && (
+        <details>
+          <summary>{l("intro")}</summary>
+          <p>{l("description")}</p>
+          <ol>
+            {["welcomeUsb", "welcomeAdb", "welcomeTrust"].map((k) => (
+              <li key={k}>{l(k)}</li>
+            ))}
+          </ol>
+          <p>{l("privacy")}</p>
+          <button
+            onClick={async () => {
+              await call("preference", { key: "welcome", value: "done" });
+              await reload();
+              setPage("settings");
+            }}
+          >
+            {l("start")}
+          </button>
+        </details>
+      )}
     </>
   );
   return (
@@ -447,7 +506,17 @@ export default function App() {
         settings,
         device,
         server: snapshot?.adbServer,
-        ready: ready && approved,
+        ready: !!target,
+        target,
+        invalidate,
+        trustIssue,
+        approved,
+        detected: snapshot?.adbExecutableFound,
+        discovering: !configured || !discovered,
+        multiple:
+          (snapshot?.devices.filter(
+            (d) => d.freshness === "current" && d.state !== "disconnected",
+          ).length ?? 0) > 1,
         run,
         call,
         reload,
@@ -563,7 +632,10 @@ export default function App() {
           {active.length > 0 && (page !== "history" || backupsOnly) && (
             <section aria-live="polite">{active.map(activity)}</section>
           )}
-          <div key={page + key} className="workspace">
+          <div
+            key={page === "files" || page === "overview" ? page : scope}
+            className="workspace"
+          >
             {page === "overview" ? (
               overview
             ) : page === "settings" ? (
@@ -585,7 +657,7 @@ export default function App() {
               </section>
             ) : page === "about" ? (
               <section>
-                <h2 dir="ltr">4uTools · {version} · R1 RC1</h2>
+                <h2 dir="ltr">4uTools · {version}</h2>
                 <details>
                   <summary>{l("projectLicense")}</summary>
                   <pre lang="en" dir="ltr">
@@ -622,15 +694,33 @@ export default function App() {
                 ))}
               </section>
             ) : page === "files" || page === "backup" ? (
-              <Files backup={page === "backup"} />
+              <>
+                {page === "files" && <Mtp />}
+                <Files key={key} backup={page === "backup"} />
+              </>
             ) : page === "diagnostics" ? (
-              <Diagnostics facts={facts} />
+              <>
+                {factsStatus}
+                {factsQuery.data && (
+                  <section>
+                    <FactsGrid data={facts} />
+                  </section>
+                )}
+                <Diagnostics facts={facts} />
+              </>
             ) : page === "screen" ? (
               <>
-                {ready && approved ? <Screen facts={facts} /> : <NeedDevice />}
+                {factsStatus}
+                {!target ? (
+                  <NeedDevice />
+                ) : (
+                  factsQuery.data && (
+                    <Screen facts={facts} refresh={factsQuery.refresh} />
+                  )
+                )}
                 <Recordings />
               </>
-            ) : !ready || !approved ? (
+            ) : !target ? (
               <NeedDevice />
             ) : (
               <Apps />

@@ -25,7 +25,7 @@ fn parse(s: &str, system: bool) -> Vec<Value> {
             let mut version = None;
             for v in parts {
                 if let Some(i) = v.strip_prefix("installer=") {
-                    source = Some(i)
+                    source = (!i.is_empty() && i != "null").then_some(i)
                 }
                 if let Some(n) = v.strip_prefix("versionCode:") {
                     version = Some(n)
@@ -47,10 +47,16 @@ fn inventory(j: &Job, flag: &str) -> Result<Vec<Value>> {
         "-i",
         "--show-versioncode",
     ])?;
-    if !s.is_empty() && !s.starts_with("package:") {
+    checked_inventory(&s, flag == "-s")
+}
+
+fn checked_inventory(s: &str, system: bool) -> Result<Vec<Value>> {
+    let rows = parse(s, system);
+    // An unreadable or partly malformed listing is not an empty inventory.
+    if rows.len() != s.lines().count() {
         return Err("unsupported");
     }
-    Ok(parse(&s, flag == "-s"))
+    Ok(rows)
 }
 fn listed(j: &Job, name: &str, flag: &str) -> Result<bool> {
     let out = j.text(&["shell", "pm", "list", "packages", "--user", "0", flag, name])?;
@@ -386,6 +392,16 @@ mod tests {
             check_minimum("sdkVersion:'preview'", 34),
             Err("unsupported")
         );
+    }
+    #[test]
+    fn distinguish_empty_and_malformed_inventories() {
+        assert!(checked_inventory("", false).unwrap().is_empty());
+        for input in ["package:", "package:-x", "package:ok\nPermission denied"] {
+            assert_eq!(checked_inventory(input, false), Err("unsupported"));
+        }
+        let system =
+            checked_inventory("package:android versionCode:34 installer=null", true).unwrap();
+        assert_eq!(system[0]["system"], true);
     }
     #[test]
     fn inventory_and_apk_identity() {

@@ -457,6 +457,34 @@ fn local_children(dir: &Path, flow: &Flow) -> Result<Vec<String>> {
     names.sort();
     Ok(names)
 }
+fn page(p: &mut dyn Provider, selected: Option<&Node>, key: &str, flow: &Flow) -> Result<Value> {
+    if selected.is_some_and(|n| n.kind == Kind::File) {
+        return Err("invalid");
+    }
+    let list = children(p, selected, flow)?;
+    let rows: Vec<_> = list
+        .iter()
+        .map(|n| {
+            json!({
+                "key":n.key(key),"name":n.name,"dir":n.kind!=Kind::File,
+                "size":n.size,"copy":matches!(n.kind,Kind::Folder|Kind::File)
+            })
+        })
+        .collect();
+    Ok(json!({"rows":rows,"write":selected.is_some_and(|n|n.write)}))
+}
+
+// Passive hotplug observation uses opaque keys only. It neither opens a device
+// nor creates a durable Activity row on every tick.
+pub(super) fn roots(cancel: &CancellationToken, until: Instant) -> Result<Value> {
+    let flow = Flow {
+        cancel,
+        until,
+        journal: Journal::default(),
+        progress: &|_, _| {},
+    };
+    page(&mut native::Backend::new()?, None, "", &flow)
+}
 pub(super) fn workflow(j: &Task) -> Result<Value> {
     let flow = Flow {
         cancel: &j.cancel,
@@ -470,20 +498,7 @@ pub(super) fn workflow(j: &Task) -> Result<Value> {
     let (selected, key, label) = route(&mut p, &keys, &flow)?;
     let action = j.request.kind.as_str();
     if action == "portableBrowse" {
-        if selected.as_ref().is_some_and(|n| n.kind == Kind::File) {
-            return Err("invalid");
-        }
-        let list = children(&mut p, selected.as_ref(), &flow)?;
-        let rows: Vec<_> = list
-            .iter()
-            .map(|n| {
-                json!({
-                    "key":n.key(&key),"name":n.name,"dir":n.kind!=Kind::File,
-                    "size":n.size,"copy":matches!(n.kind,Kind::Folder|Kind::File)
-                })
-            })
-            .collect();
-        return Ok(json!({"rows":rows,"write":selected.is_some_and(|n|n.write)}));
+        return page(&mut p, selected.as_ref(), &key, &flow);
     }
     j.request.confirm()?;
     let chosen = selected.ok_or("invalid")?;
@@ -672,6 +687,35 @@ mod tests {
         let roots = children(&mut p, None, &flow(&c)).expect("WPD discovery");
         assert!(roots.iter().all(|n| n.kind == Kind::Device));
         println!("WPD device count {}", roots.len());
+    }
+    #[test]
+    fn device_storage_and_contents_are_separate_observations() {
+        let mut p = Fake::default();
+        let c = CancellationToken::default();
+        let f = flow(&c);
+        let dev = p.add("phone", Kind::Device, &[]);
+        let roots = page(&mut p, None, "", &f).unwrap();
+        let key = roots["rows"][0]["key"].as_str().unwrap();
+        assert_eq!(key, dev.key(""));
+        assert_eq!(roots["rows"][0]["copy"], false);
+        assert_eq!(
+            page(&mut p, Some(&dev), key, &f).unwrap()["rows"],
+            json!([])
+        );
+        let store = p.add("phone/storage", Kind::Storage, &[]);
+        let stores = page(&mut p, Some(&dev), key, &f).unwrap();
+        let storage_key = stores["rows"][0]["key"].as_str().unwrap();
+        assert_eq!(storage_key, store.key(key));
+        assert_eq!(stores["rows"][0]["copy"], false);
+        p.add("phone/storage/photo", Kind::File, b"data");
+        let files = page(&mut p, Some(&store), storage_key, &f).unwrap();
+        assert_eq!(files["rows"][0]["size"], 4);
+        assert_eq!(files["rows"][0]["copy"], true);
+        p.lost = true;
+        assert_eq!(
+            page(&mut p, Some(&store), storage_key, &f),
+            Err("portableLost")
+        );
     }
     #[test]
     fn opaque_selection_rejects_replaced_or_missing_device() {

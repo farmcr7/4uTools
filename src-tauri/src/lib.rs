@@ -1,6 +1,6 @@
 mod portable;
 mod trust;
-use portable::portable_count;
+use portable::{portable_count, portable_roots};
 mod apps;
 mod media;
 use media::{export_report, open_mtp};
@@ -245,6 +245,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             files::discard_plan,
             portable_count,
+            portable_roots,
             open_mtp,
             export_report,
             list_devices,

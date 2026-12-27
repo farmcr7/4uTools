@@ -2,12 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import {
   useWorkspace,
-  Mtp,
   NeedDevice,
   FactsGrid,
   hasApproval,
   ToolSetup,
 } from "./workspace";
+import { useDeviceRead } from "./queries";
 import { formatNumber } from "./localization";
 type FileRow = {
   path: string;
@@ -24,16 +24,23 @@ type Plan = {
   remote: string;
 };
 export function Files({ backup }: { backup: boolean }) {
-  const { ready, l, locale, run } = useWorkspace();
+  const { ready, l, locale, run, target, invalidate } = useWorkspace();
   const [path, setPath] = useState(""),
-    [files, list] = useState<FileRow[]>(),
     [inspected, showBackup] = useState<FileRow[]>(),
     [selected, select] = useState<string[]>([]),
     [plan, preview] = useState<Plan>(),
     [retryMode, retry] = useState<string>(),
     [policy, choosePolicy] = useState(""),
     [receipt, record] = useState<{ count: number; skipped: number }>(),
-    [busy, wait] = useState(false);
+    [changing, wait] = useState(false);
+  const query = useDeviceRead<FileRow[]>("browse", target, invalidate, path);
+  const busy = changing || query.loading;
+  const files = query.data
+    ?.slice()
+    .sort(
+      (a, b) =>
+        Number(b.dir) - Number(a.dir) || a.path.localeCompare(b.path, locale),
+    );
   useEffect(() => {
     if (!plan) return;
     return () => {
@@ -42,22 +49,11 @@ export function Files({ backup }: { backup: boolean }) {
       });
     };
   }, [plan]);
-  async function browse(folder: string) {
+  function browse(folder: string) {
     retry(undefined);
-    wait(true);
-    const rows = await run<FileRow[]>("browse", { path: folder });
-    if (rows) {
-      setPath(folder);
-      select([]);
-      list(
-        rows.sort(
-          (a, b) =>
-            Number(b.dir) - Number(a.dir) ||
-            a.path.localeCompare(b.path, locale),
-        ),
-      );
-    }
-    wait(false);
+    select([]);
+    if (folder === path) query.refresh();
+    else setPath(folder);
   }
   async function prepare(mode: string) {
     wait(true);
@@ -84,14 +80,13 @@ export function Files({ backup }: { backup: boolean }) {
     preview(undefined);
     if (result) {
       record(result);
-      await browse(path);
+      browse(path);
     } else retry(plan.mode);
     wait(false);
   }
   const conflict = plan?.items.some((e) => e.conflict);
   return (
     <>
-      {!backup && <Mtp />}
       {backup && (
         <section>
           <div className="split">
@@ -132,8 +127,15 @@ export function Files({ backup }: { backup: boolean }) {
         <NeedDevice />
       ) : (
         <section>
-          <p>{l(backup ? "backupNote" : "storageNote")}</p>
-          {busy && <p role="status">{l("running")}</p>}
+          <h2>{l(backup ? "backup" : "adbFiles")}</h2>
+          {busy && (
+            <p role="status">{l(query.loading ? "loadingFiles" : "running")}</p>
+          )}
+          {query.issue && (
+            <p className="notice" role="alert">
+              {l(query.issue)}
+            </p>
+          )}
           {receipt && (
             <p className="notice" role="status">
               {l("itemCount")} · {formatNumber(locale, receipt.count)} —{" "}
@@ -212,7 +214,7 @@ export function Files({ backup }: { backup: boolean }) {
               )}
               <div className="actions">
                 <button disabled={busy} onClick={() => browse(path)}>
-                  {l(files ? "refresh" : "browse")}
+                  {l("refresh")}
                 </button>
                 {path && (
                   <button
@@ -225,7 +227,11 @@ export function Files({ backup }: { backup: boolean }) {
                   </button>
                 )}
                 {(!backup ? ["push", "folder"] : ["restore"]).map((k) => (
-                  <button key={k} disabled={busy} onClick={() => prepare(k)}>
+                  <button
+                    key={k}
+                    disabled={busy || !files}
+                    onClick={() => prepare(k)}
+                  >
                     {l(k)}
                   </button>
                 ))}
@@ -238,7 +244,7 @@ export function Files({ backup }: { backup: boolean }) {
                   {formatNumber(locale, selected.length)})
                 </button>
               </div>
-              <code>/sdcard/{path}</code>
+              <code dir="ltr">/sdcard/{path}</code>
               {files && (
                 <div className="scroll">
                   <table>
@@ -306,9 +312,14 @@ export function Files({ backup }: { backup: boolean }) {
                       })}
                     </tbody>
                   </table>
-                  {!files.length && <p>{l("empty")}</p>}
+                  {!files.length && <p role="status">{l("empty")}</p>}
                 </div>
               )}
+              <details>
+                <summary>{l("storageHelp")}</summary>
+                <p>{l(backup ? "backupNote" : "storageNote")}</p>
+                <p>{l("photoHelp")}</p>
+              </details>
             </>
           )}
         </section>
@@ -329,21 +340,21 @@ type Details = {
   targetSdk: string | null;
 };
 export function Apps() {
-  const { l, run, settings } = useWorkspace();
+  const { l, run, settings, target, invalidate, locale } = useWorkspace();
   const canInstall = hasApproval(settings, "aapt2");
-  const [items, set] = useState<AppRow[]>(),
-    [search, query] = useState(""),
+  const inventory = useDeviceRead<AppRow[]>("packages", target, invalidate);
+  const items = inventory.data;
+  const [search, query] = useState(""),
     [filter, change] = useState("all"),
     [reverse, sort] = useState(false),
     [focus, show] = useState<AppRow>(),
     [details, info] = useState<Details>(),
-    [busy, wait] = useState(false);
-  async function load() {
-    wait(true);
+    [changing, wait] = useState(false);
+  const busy = changing || inventory.loading;
+  function load() {
     show(undefined);
     info(undefined);
-    set(await run<AppRow[]>("packages"));
-    wait(false);
+    inventory.refresh();
   }
   async function inspect(row: AppRow) {
     wait(true);
@@ -356,17 +367,12 @@ export function Apps() {
     const update = kind === "update";
     const name = kind === "install" ? "" : focus?.name;
     wait(true);
-    const ok = await run(
+    await run(
       update ? "install" : kind,
       { name, update, version: focus?.version },
       l(kind) + " " + (name || "") + "\n" + l("danger"),
     );
-    if (ok !== undefined) await load();
-    else {
-      set(undefined);
-      show(undefined);
-      info(undefined);
-    }
+    load();
     wait(false);
   }
   const rows = items
@@ -378,12 +384,23 @@ export function Apps() {
     .sort((a, b) => a.name.localeCompare(b.name) * (reverse ? -1 : 1));
   return (
     <section>
-      <p>{l("appsNote")}</p>
-      {busy && <p role="status">{l("running")}</p>}
-      {!canInstall && <ToolSetup name="aapt2" />}
+      <h2>
+        {l("inventoryTitle")}
+        {items && " · " + formatNumber(locale, items.length)}
+      </h2>
+      {busy && (
+        <p role="status">
+          {l(inventory.loading ? "loadingPackages" : "running")}
+        </p>
+      )}
+      {inventory.issue && (
+        <p className="notice" role="alert">
+          {l(inventory.issue)}
+        </p>
+      )}
       <div className="actions">
         <button disabled={busy} onClick={load}>
-          {l("packages")}
+          {l("refresh")}
         </button>
         <button
           className="primary"
@@ -474,9 +491,16 @@ export function Apps() {
               ))}
             </tbody>
           </table>
-          {!rows.length && <p>{l("empty")}</p>}
+          {!rows.length && (
+            <p role="status">{l(items?.length ? "noMatches" : "noPackages")}</p>
+          )}
         </div>
       )}
+      <details>
+        <summary>{l("installHelp")}</summary>
+        <p>{l("appsNote")}</p>
+        {!canInstall && <ToolSetup name="aapt2" />}
+      </details>
     </section>
   );
 }

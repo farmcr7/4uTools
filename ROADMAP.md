@@ -112,3 +112,7 @@ Engineering follow-through covers keep-both source checks, Linux mount identity 
 | CSP permitted unused external Google Fonts origins | P1 | Removed in M1 configuration |
 | Failed discovery was treated as an empty list | P0 | Corrected: preserve last-known data, mark stale, block stale targets and renew generation on rediscovery. Only valid lists establish absence |
 
+## Automatic workspace follow-up
+
+[Workspace checks](docs/evidence/DEVICE_WORKSPACES.md) cover section entry, current session selection, in-place trust and independent portable browsing. Windows Pixel 5 backend reads passed for facts, inventory and shared storage. WPD returned real storage entries. Next run installed WebView and native trust interaction, device switches, physical MTP interruption cases and Linux GVFS. The existing RC3 packages predate these changes.
+

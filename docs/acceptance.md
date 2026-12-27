@@ -2,6 +2,12 @@
 
 [Product requirements](../SPEC.md) govern acceptance. This review build is **blocked for production**. A pass applies only to the named environment or check. See [validation](validation.md), [distribution review](notices.md) and [package evidence](release.md). Keep [M1](https://github.com/farmcr7/4uTools/pull/1) and [R1](https://github.com/farmcr7/4uTools/pull/2) independent.
 
+## Automatic workspaces after RC3
+
+- [x] Verify single-session selection, automatic reads, inline ADB approval, empty and failed responses, late response rejection, disconnect and reconnect, Arabic reload and independent portable routing in the [browser and backend checks](evidence/DEVICE_WORKSPACES.md).
+- [x] Observe an authorized Pixel 5 through the Rust operation engine and independently list Windows portable devices, storage and root entries. These read-only checks supersede the earlier zero-device observation for this session only.
+- [ ] Verify the installed desktop and actual native trust prompt together, phone lock transitions, concurrent physical devices, transfer safety, additional OEMs and Linux providers. Keep all unrelated gates open.
+
 ## RC3 engineering evidence
 
 - [x] Check mounted-provider identity, restricted-source handling during keep-both, unpublished import failures and Arabic persistence after reload. See [current results](evidence/R1_AUTOMATED_VERIFICATION.md).
@@ -27,7 +33,7 @@
 
 Run [the isolated lab procedures](qualification.md) per installer and device combination. Keep all open boxes blocked until there is revision-specific evidence.
 
-The latest Windows check found zero authorized ADB sessions and zero active WPD entries. Earlier Pixel evidence remains scoped to the recorded revision. No physical Linux desktop or secondary device was available.
+The earlier RC3 Windows check found zero authorized ADB sessions and zero active WPD entries. Earlier Pixel evidence remains scoped to the recorded revision. No physical Linux desktop or secondary device was available.
 
 - [ ] Test Pixel, Samsung and a third OEM across supported Android versions. Check initial authorization, denied or revoked access, offline, unplug, reconnect, driver advice, server interruption, concurrent USB and Wi-Fi, selection changes and no wrong-target action. Compare at least two authorized devices with the same model, cancel mid-comparison and reconnect one while the other completes.
 - [ ] Test recursive WPD and mounted GVFS transfers plus Windows virtual-stream and Linux GVFS imports with real devices. Include locked phones, missing driver or mount, duplicates, empty and large files, Unicode, removal and cancellation during reads. Verify errors, progress, data and cleanup. Confirm OS handoff and separately qualify two-way MTP folder workflows. Exercise both native tree directions and the separate single-file picker.
